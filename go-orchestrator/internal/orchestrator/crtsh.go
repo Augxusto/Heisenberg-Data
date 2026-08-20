@@ -21,7 +21,10 @@ type CrtShCollector struct {
 
 func NewCrtShCollector() *CrtShCollector {
 	return &CrtShCollector{
-		httpClient: &http.Client{Timeout: 20 * time.Second},
+		// crt.sh é notoriamente lento/instável -- timeout curto causa
+		// falso negativo com frequência. 45s dá margem sem travar o job
+		// inteiro (o orchestrator tem timeout geral de 2 minutos).
+		httpClient: &http.Client{Timeout: 45 * time.Second},
 	}
 }
 

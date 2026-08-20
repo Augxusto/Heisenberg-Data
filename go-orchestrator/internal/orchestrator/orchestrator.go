@@ -72,7 +72,7 @@ func (o *Orchestrator) runJob(jobID string) {
 
 	o.setStatus(jobID, models.StatusRunning)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 
 	results := o.collectAll(ctx, job.Target)

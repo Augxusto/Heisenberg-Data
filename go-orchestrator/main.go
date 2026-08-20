@@ -2,10 +2,13 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
+	"time"
 
+	"github.com/ovrride/osint-orchestrator/internal/middleware"
 	"github.com/ovrride/osint-orchestrator/internal/orchestrator"
 	"github.com/ovrride/osint-orchestrator/internal/scraper"
 )
@@ -14,16 +17,17 @@ func main() {
 	scraperBaseURL := getEnv("SCRAPER_SERVICE_URL", "http://localhost:8000")
 	scraperClient := scraper.NewClient(scraperBaseURL)
 
-	// Fontes ativas. crt.sh é API pública direta (sem Scrapling). Fontes
-	// que precisam de scraping/anti-bot bypass entram via
-	// orchestrator.NewScraplingCollector(...), usando scraperClient.
+	// Fontes ativas. crt.sh e certspotter são duas fontes independentes
+	// de certificate transparency -- rodam em paralelo, então se uma cair
+	// (o crt.sh é conhecido por instabilidade), a outra ainda traz dados.
 	crtSh := orchestrator.NewCrtShCollector()
+	certspotter := orchestrator.NewCertspotterCollector()
 
 	// scraperClient ainda não tem collector plugado -- fica pronto pra
 	// quando você adicionar a próxima fonte que precisa do Scrapling.
 	_ = scraperClient
 
-	orch := orchestrator.New(crtSh)
+	orch := orchestrator.New(crtSh, certspotter)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /investigate", handleInvestigate(orch))
@@ -35,8 +39,50 @@ func main() {
 	})
 
 	addr := getEnv("LISTEN_ADDR", ":8080")
+
+	// Proteções antes de expor publicamente: API key (opcional, ativa se
+	// API_KEY estiver setada) e rate limit por IP (sempre ativo).
+	apiKey := getEnv("API_KEY", "")
+	rateLimit := NewRateLimiterFromEnv()
+
+	if apiKey == "" {
+		log.Println("AVISO: API_KEY não configurada -- endpoints ficam sem autenticação. Defina API_KEY antes de expor isso publicamente.")
+	}
+
+	protected := middleware.APIKeyAuth(apiKey, rateLimit.Middleware(mux))
+
 	log.Printf("orquestrador OSINT rodando em %s (scraper service: %s)", addr, scraperBaseURL)
-	log.Fatal(http.ListenAndServe(addr, withCORS(mux)))
+	log.Fatal(http.ListenAndServe(addr, withCORS(protected)))
+}
+
+// NewRateLimiterFromEnv lê RATE_LIMIT_REQUESTS e RATE_LIMIT_WINDOW_SECONDS
+// do ambiente, com defaults razoáveis pra uso público (10 requisições por
+// minuto por IP -- ajuste conforme o comportamento real do seu front).
+func NewRateLimiterFromEnv() *middleware.RateLimiter {
+	limit := 10
+	if v := os.Getenv("RATE_LIMIT_REQUESTS"); v != "" {
+		if parsed, err := parsePositiveInt(v); err == nil {
+			limit = parsed
+		}
+	}
+
+	windowSeconds := 60
+	if v := os.Getenv("RATE_LIMIT_WINDOW_SECONDS"); v != "" {
+		if parsed, err := parsePositiveInt(v); err == nil {
+			windowSeconds = parsed
+		}
+	}
+
+	return middleware.NewRateLimiter(limit, time.Duration(windowSeconds)*time.Second)
+}
+
+func parsePositiveInt(s string) (int, error) {
+	var n int
+	_, err := fmt.Sscanf(s, "%d", &n)
+	if err != nil || n <= 0 {
+		return 0, fmt.Errorf("valor inválido: %s", s)
+	}
+	return n, nil
 }
 
 // withCORS libera o front (origem diferente do orquestrador) a chamar a

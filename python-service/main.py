@@ -13,7 +13,19 @@ from typing import Optional
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-from scrapling.fetchers import Fetcher, StealthyFetcher, DynamicFetcher
+from scrapling.fetchers import Fetcher, StealthyFetcher
+
+# O nome da classe de fetcher "dinâmico" (browser completo) mudou entre
+# versões do Scrapling (era PlayWrightFetcher em algumas, DynamicFetcher em
+# outras). Tenta os nomes conhecidos e cai pro StealthyFetcher se nenhum
+# existir -- assim o serviço nunca quebra por causa dessa diferença de API.
+try:
+    from scrapling.fetchers import DynamicFetcher
+except ImportError:
+    try:
+        from scrapling.fetchers import PlayWrightFetcher as DynamicFetcher
+    except ImportError:
+        DynamicFetcher = StealthyFetcher
 
 app = FastAPI(title="osint-scraper", version="0.1.0")
 

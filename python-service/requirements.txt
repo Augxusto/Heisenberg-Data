@@ -1,4 +1,5 @@
 fastapi==0.115.0
 uvicorn[standard]==0.30.6
 scrapling[fetchers]==0.2.99
+camoufox[geoip]==0.4.11
 pydantic==2.9.2
