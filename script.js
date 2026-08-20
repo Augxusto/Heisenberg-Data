@@ -1,6 +1,15 @@
 const searchInput = document.getElementById("searchInput");
 const searchBtn = document.getElementById("searchBtn");
 const inputHint = document.getElementById("inputHint");
+const statusLine = document.getElementById("statusLine");
+const resultsContainer = document.getElementById("resultsContainer");
+
+// Trocar pela URL real do orquestrador em produção (ou usar variável de
+// ambiente/config injetada no build, em vez de hardcode).
+const API_BASE = "http://localhost:8080";
+
+const POLL_INTERVAL_MS = 1500;
+const POLL_TIMEOUT_MS = 60000;
 
 
 function detectInputType(value) {
@@ -192,14 +201,15 @@ searchInput.addEventListener("input", function () {
 });
 
 
-function performSearch() {
+async function performSearch() {
 
     const value = searchInput.value.trim();
 
     const detected = detectInputType(value);
 
 
-    // Entrada inválida
+    // Entrada inválida (validação client-side; o backend também valida
+    // de novo -- essa checagem aqui é só pra UX / feedback rápido).
     if (!detected.valid) {
 
         searchInput.style.borderColor = "#ff4444";
@@ -217,33 +227,158 @@ function performSearch() {
         return;
     }
 
+    resultsContainer.innerHTML = "";
+    setStatus("Iniciando investigação...", false);
+    setSearching(true, detected.label);
 
-    console.log("Consulta:", {
-        valor: value,
-        tipo: detected.type,
-        descricao: detected.label
+    try {
+        const jobId = await startInvestigation(value);
+        const job = await pollJobUntilDone(jobId);
+
+        renderResults(job);
+        setStatus("Concluído — " + (job.findings ? job.findings.length : 0) + " achado(s)", false);
+
+    } catch (err) {
+
+        console.error("Falha na investigação:", err);
+        setStatus("Erro: " + err.message, true);
+
+    } finally {
+        setSearching(false);
+    }
+}
+
+
+async function startInvestigation(target) {
+
+    const resp = await fetch(API_BASE + "/investigate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ target: target })
     });
 
+    if (!resp.ok) {
+        const body = await safeJson(resp);
+        throw new Error(body.error || ("falha ao iniciar (status " + resp.status + ")"));
+    }
 
-    searchBtn.textContent =
-        "Consultando " + detected.label + "...";
-
-    searchBtn.style.background =
-        "var(--chemical-green)";
-
-    searchBtn.disabled = true;
+    const body = await resp.json();
+    return body.job_id;
+}
 
 
-    setTimeout(function () {
+async function pollJobUntilDone(jobId) {
 
-        searchBtn.textContent = "Consultar";
+    const startedAt = Date.now();
 
-        searchBtn.style.background =
-            "var(--crystal-blue)";
+    while (Date.now() - startedAt < POLL_TIMEOUT_MS) {
 
-        searchBtn.disabled = false;
+        const resp = await fetch(API_BASE + "/investigate/" + jobId + "/status");
 
-    }, 1500);
+        if (!resp.ok) {
+            throw new Error("falha ao consultar status (status " + resp.status + ")");
+        }
+
+        const status = await resp.json();
+
+        setStatus("Status: " + status.status, false);
+
+        if (status.status === "done") {
+
+            const reportResp = await fetch(API_BASE + "/investigate/" + jobId + "/report");
+
+            if (!reportResp.ok) {
+                throw new Error("falha ao buscar relatório (status " + reportResp.status + ")");
+            }
+
+            return reportResp.json();
+        }
+
+        if (status.status === "failed") {
+            throw new Error(status.error || "job falhou");
+        }
+
+        await sleep(POLL_INTERVAL_MS);
+    }
+
+    throw new Error("tempo limite excedido aguardando o job");
+}
+
+
+function renderResults(job) {
+
+    resultsContainer.innerHTML = "";
+
+    if (!job.findings || job.findings.length === 0) {
+
+        const empty = document.createElement("div");
+        empty.className = "results-empty";
+        empty.textContent = "Nenhum achado retornado pelas fontes.";
+        resultsContainer.appendChild(empty);
+        return;
+    }
+
+    job.findings.forEach(function (finding) {
+
+        const card = document.createElement("div");
+        card.className = "result-card";
+
+        const source = document.createElement("div");
+        source.className = "result-source";
+        source.textContent = (finding.sources || []).join(", ") || "fonte desconhecida";
+
+        const value = document.createElement("div");
+        value.className = "result-value";
+        value.textContent = finding.value || "(sem valor)";
+
+        const meta = document.createElement("div");
+        meta.className = "result-meta";
+        meta.textContent = "tipo: " + finding.type + " · confiança: " + finding.confidence;
+
+        card.appendChild(source);
+        card.appendChild(value);
+        card.appendChild(meta);
+
+        resultsContainer.appendChild(card);
+    });
+}
+
+
+function setSearching(isSearching, label) {
+
+    searchBtn.disabled = isSearching;
+
+    searchBtn.textContent = isSearching
+        ? "Consultando " + (label || "") + "..."
+        : "Consultar";
+
+    searchBtn.style.background = isSearching
+        ? "var(--chemical-green)"
+        : "var(--crystal-blue)";
+}
+
+
+function setStatus(text, isError) {
+
+    statusLine.textContent = text;
+    statusLine.classList.add("visible");
+    statusLine.classList.toggle("error", !!isError);
+}
+
+
+function sleep(ms) {
+    return new Promise(function (resolve) {
+        setTimeout(resolve, ms);
+    });
+}
+
+
+async function safeJson(resp) {
+    try {
+        return await resp.json();
+    } catch {
+        return {};
+    }
 }
 
 

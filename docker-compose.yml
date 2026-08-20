@@ -1,0 +1,16 @@
+services:
+  scraper-service:
+    build: ./python-service
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  orchestrator:
+    build: ./go-orchestrator
+    ports:
+      - "8080:8080"
+    environment:
+      SCRAPER_SERVICE_URL: "http://scraper-service:8000"
+    depends_on:
+      - scraper-service
+    restart: unless-stopped
