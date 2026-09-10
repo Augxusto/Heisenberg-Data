@@ -352,6 +352,47 @@ body {
     opacity: 0.9;
 }
 
+.result-card a.result-value {
+    color: var(--crystal-blue);
+    display: inline-block;
+    text-decoration: none;
+}
+
+.result-card a.result-value:hover {
+    text-decoration: underline;
+}
+
+.result-card.result-summary {
+    border-color: rgba(74, 222, 128, 0.35);
+}
+
+.progress-counter {
+    font-size: 0.85rem;
+    font-weight: 700;
+    margin-bottom: 0.65rem;
+}
+
+.progress-track {
+    width: 100%;
+    height: 8px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 999px;
+}
+
+.progress-bar {
+    height: 100%;
+    width: 0;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--crystal-blue), var(--chemical-green));
+    box-shadow: 0 0 12px rgba(0, 191, 255, 0.45);
+    transition: width 0.35s ease;
+}
+
+.progress-detail {
+    opacity: 0.65 !important;
+}
+
 .result-card .result-meta {
     font-size: 0.7rem;
     opacity: 0.4;

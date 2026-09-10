@@ -9,7 +9,9 @@ const resultsContainer = document.getElementById("resultsContainer");
 const API_BASE = "http://localhost:8080";
 
 const POLL_INTERVAL_MS = 1500;
-const POLL_TIMEOUT_MS = 60000;
+const POLL_TIMEOUT_MS = 180000;
+
+let lastProgressSignature = "";
 
 
 function detectInputType(value) {
@@ -228,6 +230,7 @@ async function performSearch() {
     }
 
     resultsContainer.innerHTML = "";
+    lastProgressSignature = "";
     setStatus("Iniciando investigação...", false);
     setSearching(true, detected.label);
 
@@ -281,7 +284,17 @@ async function pollJobUntilDone(jobId) {
 
         const status = await resp.json();
 
-        setStatus("Status: " + status.status, false);
+        if (status.progress && status.progress.total > 0) {
+            const progress = status.progress;
+            setStatus(
+                "Consultando fontes: " + progress.checked + "/" + progress.total +
+                " · " + progress.found + " perfil(is) confirmado(s)",
+                false
+            );
+            renderLiveProgress(progress, status.findings || []);
+        } else {
+            setStatus("Status: " + status.status, false);
+        }
 
         if (status.status === "done") {
 
@@ -309,7 +322,13 @@ function renderResults(job) {
 
     resultsContainer.innerHTML = "";
 
-    if (!job.findings || job.findings.length === 0) {
+    const usernameProfiles = getUsernameProfiles(job);
+
+    if (usernameProfiles.length > 0) {
+        renderUsernameSummary(usernameProfiles);
+    }
+
+    if ((!job.findings || job.findings.length === 0) && usernameProfiles.length === 0) {
 
         const empty = document.createElement("div");
         empty.className = "results-empty";
@@ -318,7 +337,19 @@ function renderResults(job) {
         return;
     }
 
-    job.findings.forEach(function (finding) {
+    if (!job.findings || job.findings.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "results-empty";
+        empty.textContent = "Nenhum perfil pôde ser confirmado nas fontes consultadas.";
+        resultsContainer.appendChild(empty);
+        return;
+    }
+
+    job.findings.forEach(appendFindingCard);
+}
+
+
+function appendFindingCard(finding) {
 
         const card = document.createElement("div");
         card.className = "result-card";
@@ -327,9 +358,17 @@ function renderResults(job) {
         source.className = "result-source";
         source.textContent = (finding.sources || []).join(", ") || "fonte desconhecida";
 
-        const value = document.createElement("div");
+        const value = finding.type === "profile_url"
+            ? document.createElement("a")
+            : document.createElement("div");
         value.className = "result-value";
         value.textContent = finding.value || "(sem valor)";
+
+        if (finding.type === "profile_url") {
+            value.href = finding.value;
+            value.target = "_blank";
+            value.rel = "noopener noreferrer";
+        }
 
         const meta = document.createElement("div");
         meta.className = "result-meta";
@@ -340,7 +379,97 @@ function renderResults(job) {
         card.appendChild(meta);
 
         resultsContainer.appendChild(card);
+}
+
+
+function renderLiveProgress(progress, findings) {
+
+    const signature = progress.checked + ":" + progress.total + ":" + findings.length;
+    if (signature === lastProgressSignature) {
+        return;
+    }
+    lastProgressSignature = signature;
+
+    resultsContainer.innerHTML = "";
+
+    const card = document.createElement("div");
+    card.className = "result-card result-summary progress-card";
+
+    const title = document.createElement("div");
+    title.className = "result-source";
+    title.textContent = "Investigação em andamento";
+
+    const counter = document.createElement("div");
+    counter.className = "progress-counter";
+    counter.textContent = progress.checked + " de " + progress.total + " fontes verificadas";
+
+    const track = document.createElement("div");
+    track.className = "progress-track";
+
+    const bar = document.createElement("div");
+    bar.className = "progress-bar";
+    bar.style.width = Math.min(100, (progress.checked / progress.total) * 100) + "%";
+    track.appendChild(bar);
+
+    const detail = document.createElement("div");
+    detail.className = "result-meta progress-detail";
+    detail.textContent = progress.found + " encontrado(s) · " +
+        progress.not_found + " inexistente(s) · " +
+        progress.unconfirmed + " não confirmado(s) · " +
+        progress.blocked + " bloqueado(s)";
+
+    card.appendChild(title);
+    card.appendChild(counter);
+    card.appendChild(track);
+    card.appendChild(detail);
+    resultsContainer.appendChild(card);
+
+    findings.forEach(appendFindingCard);
+}
+
+
+function getUsernameProfiles(job) {
+
+    const module = (job.raw || []).find(function (item) {
+        return item.source === "username_recon";
     });
+
+    return module && Array.isArray(module.data) ? module.data : [];
+}
+
+
+function renderUsernameSummary(profiles) {
+
+    const counts = profiles.reduce(function (summary, profile) {
+        const status = profile.status || "error";
+        summary[status] = (summary[status] || 0) + 1;
+        return summary;
+    }, {});
+
+    const categories = new Set(profiles.map(function (profile) {
+        return profile.category;
+    }).filter(Boolean));
+
+    const card = document.createElement("div");
+    card.className = "result-card result-summary";
+
+    const title = document.createElement("div");
+    title.className = "result-source";
+    title.textContent = "Cobertura da busca de username";
+
+    const text = document.createElement("div");
+    text.className = "result-value";
+    text.textContent = profiles.length + " fontes em " + categories.size + " categorias · " + [
+        (counts.found || 0) + " confirmado(s)",
+        (counts.not_found || 0) + " não encontrado(s)",
+        (counts.unconfirmed || 0) + " não confirmado(s)",
+        (counts.blocked || 0) + " bloqueado(s)",
+        (counts.error || 0) + " erro(s)"
+    ].join(" · ");
+
+    card.appendChild(title);
+    card.appendChild(text);
+    resultsContainer.appendChild(card);
 }
 
 

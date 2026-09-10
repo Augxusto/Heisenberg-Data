@@ -20,44 +20,47 @@ func main() {
 	// Fontes ativas. crt.sh e certspotter são duas fontes independentes
 	// de certificate transparency -- rodam em paralelo, então se uma cair
 	// (o crt.sh é conhecido por instabilidade), a outra ainda traz dados.
+	// username_recon cobre o caso de input tipo "@handle".
 	crtSh := orchestrator.NewCrtShCollector()
 	certspotter := orchestrator.NewCertspotterCollector()
+	usernameRecon := orchestrator.NewUsernameCollector(scraperClient)
 
-	// scraperClient ainda não tem collector plugado -- fica pronto pra
-	// quando você adicionar a próxima fonte que precisa do Scrapling.
-	_ = scraperClient
+	orch := orchestrator.New(crtSh, certspotter, usernameRecon)
+	apiKey := getEnv("API_KEY", "")
+	rateLimit := NewRateLimiterFromEnv()
 
-	orch := orchestrator.New(crtSh, certspotter)
+	mux := newMux(orch, rateLimit)
 
+	addr := getEnv("LISTEN_ADDR", ":8080")
+
+	// Proteções antes de expor publicamente: API key (opcional, ativa se
+	// API_KEY estiver setada) e rate limit por IP para novos jobs.
+	if apiKey == "" {
+		log.Println("AVISO: API_KEY não configurada -- endpoints ficam sem autenticação. Defina API_KEY antes de expor isso publicamente.")
+	}
+
+	protected := middleware.APIKeyAuth(apiKey, mux)
+
+	log.Printf("orquestrador OSINT rodando em %s (scraper service: %s)", addr, scraperBaseURL)
+	log.Fatal(http.ListenAndServe(addr, withCORS(protected)))
+}
+
+func newMux(orch *orchestrator.Orchestrator, rateLimit *middleware.RateLimiter) *http.ServeMux {
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /investigate", handleInvestigate(orch))
+	// Só criar uma investigação consome a cota. O polling de status e a
+	// leitura do relatório não disparam scraping novo e não devem esgotá-la.
+	mux.Handle("POST /investigate", rateLimit.Middleware(handleInvestigate(orch)))
 	mux.HandleFunc("GET /investigate/{id}/status", handleStatus(orch))
 	mux.HandleFunc("GET /investigate/{id}/report", handleReport(orch))
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte(`{"status":"ok"}`))
 	})
-
-	addr := getEnv("LISTEN_ADDR", ":8080")
-
-	// Proteções antes de expor publicamente: API key (opcional, ativa se
-	// API_KEY estiver setada) e rate limit por IP (sempre ativo).
-	apiKey := getEnv("API_KEY", "")
-	rateLimit := NewRateLimiterFromEnv()
-
-	if apiKey == "" {
-		log.Println("AVISO: API_KEY não configurada -- endpoints ficam sem autenticação. Defina API_KEY antes de expor isso publicamente.")
-	}
-
-	protected := middleware.APIKeyAuth(apiKey, rateLimit.Middleware(mux))
-
-	log.Printf("orquestrador OSINT rodando em %s (scraper service: %s)", addr, scraperBaseURL)
-	log.Fatal(http.ListenAndServe(addr, withCORS(protected)))
+	return mux
 }
 
 // NewRateLimiterFromEnv lê RATE_LIMIT_REQUESTS e RATE_LIMIT_WINDOW_SECONDS
-// do ambiente, com defaults razoáveis pra uso público (10 requisições por
-// minuto por IP -- ajuste conforme o comportamento real do seu front).
+// do ambiente, com defaults de 10 novas investigações por minuto e por IP.
 func NewRateLimiterFromEnv() *middleware.RateLimiter {
 	limit := 10
 	if v := os.Getenv("RATE_LIMIT_REQUESTS"); v != "" {
@@ -137,6 +140,8 @@ func handleStatus(orch *orchestrator.Orchestrator) http.HandlerFunc {
 			"job_id":     job.ID,
 			"status":     job.Status,
 			"target":     job.Target,
+			"progress":   job.Progress,
+			"findings":   job.Findings,
 			"updated_at": job.UpdatedAt,
 		})
 	}

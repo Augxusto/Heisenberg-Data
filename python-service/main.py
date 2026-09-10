@@ -68,7 +68,7 @@ async def health():
 
 
 @app.post("/scrape", response_model=ScrapeResponse)
-async def scrape(req: ScrapeRequest):
+def scrape(req: ScrapeRequest):
     try:
         page = _fetch(req)
     except Exception as exc:
@@ -94,17 +94,29 @@ async def scrape(req: ScrapeRequest):
 def _fetch(req: ScrapeRequest):
     """Despacha pro fetcher certo conforme o modo pedido."""
     if req.mode == FetchMode.FAST:
-        return Fetcher.get(req.url, stealthy_headers=True)
+        return Fetcher.get(
+            req.url,
+            stealthy_headers=True,
+            timeout=req.timeout_seconds,
+        )
 
     if req.mode == FetchMode.STEALTHY:
         return StealthyFetcher.fetch(
             req.url,
             headless=True,
             network_idle=True,
-            solve_cloudflare=True,
+            block_images=True,
+            disable_ads=True,
+            timeout=req.timeout_seconds * 1000,
         )
 
     if req.mode == FetchMode.DYNAMIC:
-        return DynamicFetcher.fetch(req.url, headless=True, network_idle=True)
+        return DynamicFetcher.fetch(
+            req.url,
+            headless=True,
+            network_idle=True,
+            block_images=True,
+            timeout=req.timeout_seconds * 1000,
+        )
 
     raise ValueError(f"modo de fetch desconhecido: {req.mode}")

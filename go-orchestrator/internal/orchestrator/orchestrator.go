@@ -24,6 +24,11 @@ type Collector interface {
 	Collect(ctx context.Context, target string) models.ModuleResult
 }
 
+type progressiveUsernameCollector interface {
+	Collector
+	CollectWithProgress(context.Context, string, func(models.UsernameProfile, int)) models.ModuleResult
+}
+
 type Orchestrator struct {
 	mu         sync.RWMutex
 	jobs       map[string]*models.Job
@@ -61,7 +66,15 @@ func (o *Orchestrator) GetJob(id string) (*models.Job, bool) {
 	o.mu.RLock()
 	defer o.mu.RUnlock()
 	job, ok := o.jobs[id]
-	return job, ok
+	if !ok {
+		return nil, false
+	}
+	// Handlers serializam o snapshot depois que o lock é liberado. Copiar as
+	// slices evita corrida com atualizações progressivas em background.
+	snapshot := *job
+	snapshot.Raw = append([]models.ModuleResult(nil), job.Raw...)
+	snapshot.Findings = append([]models.Finding(nil), job.Findings...)
+	return &snapshot, true
 }
 
 func (o *Orchestrator) runJob(jobID string) {
@@ -75,23 +88,25 @@ func (o *Orchestrator) runJob(jobID string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 
-	results := o.collectAll(ctx, job.Target)
+	results := o.collectAll(ctx, job.Target, jobID)
 
 	findings := normalize(results)
 	findings = deduplicate(findings)
 	findings = correlate(findings)
 
 	o.mu.Lock()
-	job.Raw = results
-	job.Findings = findings
-	job.Status = models.StatusDone
-	job.UpdatedAt = time.Now()
+	if storedJob, exists := o.jobs[jobID]; exists {
+		storedJob.Raw = results
+		storedJob.Findings = findings
+		storedJob.Status = models.StatusDone
+		storedJob.UpdatedAt = time.Now()
+	}
 	o.mu.Unlock()
 }
 
 // collectAll dispara todos os coletores concorrentemente e junta os
 // resultados. Um coletor lento ou com erro não trava os outros.
-func (o *Orchestrator) collectAll(ctx context.Context, target string) []models.ModuleResult {
+func (o *Orchestrator) collectAll(ctx context.Context, target, jobID string) []models.ModuleResult {
 	var wg sync.WaitGroup
 	resultsCh := make(chan models.ModuleResult, len(o.collectors))
 
@@ -104,6 +119,12 @@ func (o *Orchestrator) collectAll(ctx context.Context, target string) []models.M
 					log.Printf("collector %s panicked: %v", c.Name(), r)
 				}
 			}()
+			if progressive, ok := c.(progressiveUsernameCollector); ok {
+				resultsCh <- progressive.CollectWithProgress(ctx, target, func(profile models.UsernameProfile, total int) {
+					o.recordUsernameProgress(jobID, c.Name(), profile, total)
+				})
+				return
+			}
 			resultsCh <- c.Collect(ctx, target)
 		}(c)
 	}
@@ -116,6 +137,38 @@ func (o *Orchestrator) collectAll(ctx context.Context, target string) []models.M
 		results = append(results, r)
 	}
 	return results
+}
+
+func (o *Orchestrator) recordUsernameProgress(jobID, source string, profile models.UsernameProfile, total int) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+
+	job, ok := o.jobs[jobID]
+	if !ok {
+		return
+	}
+	job.Progress.Total = total
+	job.Progress.Checked++
+	switch profile.Status {
+	case "found":
+		job.Progress.Found++
+	case "not_found":
+		job.Progress.NotFound++
+	case "unconfirmed":
+		job.Progress.Unconfirmed++
+	case "blocked":
+		job.Progress.Blocked++
+	default:
+		job.Progress.Errors++
+	}
+
+	partial := normalize([]models.ModuleResult{{
+		Source: source, Data: []models.UsernameProfile{profile}, FetchedAt: time.Now(),
+	}})
+	if len(partial) > 0 {
+		job.Findings = deduplicate(append(job.Findings, partial...))
+	}
+	job.UpdatedAt = time.Now()
 }
 
 func (o *Orchestrator) setStatus(jobID string, status models.JobStatus) {
@@ -138,9 +191,21 @@ func normalize(results []models.ModuleResult) []models.Finding {
 		}
 
 		switch data := r.Data.(type) {
+		case []models.UsernameProfile:
+			for _, profile := range data {
+				if profile.Status != "found" {
+					continue
+				}
+				findings = append(findings, models.Finding{
+					Type:       "profile_url",
+					Value:      profile.URL,
+					Sources:    []string{r.Source + ":" + strings.ToLower(profile.Platform)},
+					Confidence: 0.85,
+					FetchedAt:  r.FetchedAt,
+				})
+			}
+
 		case []string:
-			// Caso crt.sh e qualquer outro collector que devolva uma lista
-			// de hosts/strings já discretas.
 			for _, v := range data {
 				findings = append(findings, models.Finding{
 					Type:       "subdomain",
