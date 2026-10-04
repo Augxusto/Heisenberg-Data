@@ -77,6 +77,27 @@ func TestBuildTargetRejectsDisplayNameAsEmail(t *testing.T) {
 	}
 }
 
+func TestBuildTargetNormalizesNumericAndAlphanumericCNPJ(t *testing.T) {
+	for input, expected := range map[string]string{
+		"19.131.243/0001-97": "19131243000197",
+		"12.ABC.345/01DE-35": "12ABC34501DE35",
+	} {
+		target, err := buildTarget(models.InvestigateRequest{Target: input, TargetType: "cnpj"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if target.Type != models.TargetCNPJ || target.Value != expected {
+			t.Fatalf("alvo = %+v", target)
+		}
+	}
+}
+
+func TestBuildTargetRejectsInvalidCNPJCheckDigits(t *testing.T) {
+	if _, err := buildTarget(models.InvestigateRequest{Target: "19.131.243/0001-98", TargetType: "cnpj"}); err == nil {
+		t.Fatal("CNPJ com DV inválido deveria ser rejeitado")
+	}
+}
+
 func TestInvestigateRejectsOversizedPersonContext(t *testing.T) {
 	handler := newMux(orchestrator.New(), middleware.NewRateLimiter(2, time.Minute))
 	body, _ := json.Marshal(models.InvestigateRequest{

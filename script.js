@@ -49,11 +49,9 @@ function detectInputType(value) {
     }
 
 
-    // CNPJ
-    if (
-        /^\d{14}$/.test(input.replace(/\D/g, "")) &&
-        /^[\d./-]+$/.test(input)
-    ) {
+    // CNPJ numérico ou alfanumérico (12 caracteres de base + 2 DVs numéricos)
+    const compactCNPJ = input.toUpperCase().replace(/[.\/-]/g, "");
+    if (/^[A-Z0-9]{12}\d{2}$/.test(compactCNPJ)) {
         return {
             type: "cnpj",
             label: "CNPJ",

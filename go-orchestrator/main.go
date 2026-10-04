@@ -231,11 +231,11 @@ func buildTarget(req models.InvestigateRequest) (models.Target, error) {
 		targetType = models.TargetPerson
 	case "url":
 		targetType = models.TargetDomain
-	case "cpf", "cnpj":
+	case "cpf":
 		targetType = models.TargetUnknown
 	case "":
 		targetType = inferTargetType(value)
-	case models.TargetPerson, models.TargetDomain, models.TargetUsername, models.TargetIdentifier, models.TargetEmail, models.TargetUnknown:
+	case models.TargetPerson, models.TargetDomain, models.TargetUsername, models.TargetIdentifier, models.TargetEmail, models.TargetCNPJ, models.TargetUnknown:
 	default:
 		return models.Target{}, fmt.Errorf("target_type não suportado")
 	}
@@ -246,6 +246,13 @@ func buildTarget(req models.InvestigateRequest) (models.Target, error) {
 		if parseErr != nil || address.Address != value {
 			return models.Target{}, fmt.Errorf("informe um endereço de email válido")
 		}
+	}
+	if targetType == models.TargetCNPJ {
+		normalized, normalizeErr := orchestrator.NormalizeCNPJ(value)
+		if normalizeErr != nil {
+			return models.Target{}, normalizeErr
+		}
+		target.Value = normalized
 	}
 	if targetType == models.TargetPerson {
 		person := req.Context
@@ -265,6 +272,9 @@ func buildTarget(req models.InvestigateRequest) (models.Target, error) {
 }
 
 func inferTargetType(value string) models.TargetType {
+	if _, err := orchestrator.NormalizeCNPJ(value); err == nil {
+		return models.TargetCNPJ
+	}
 	if address, err := mail.ParseAddress(value); err == nil && address.Address == value && strings.Contains(value, "@") {
 		return models.TargetEmail
 	}

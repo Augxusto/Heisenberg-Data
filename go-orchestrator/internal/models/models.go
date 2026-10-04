@@ -11,6 +11,7 @@ const (
 	TargetDomain     TargetType = "domain"
 	TargetPerson     TargetType = "person"
 	TargetEmail      TargetType = "email"
+	TargetCNPJ       TargetType = "cnpj"
 )
 
 // PersonTarget guarda somente o contexto fornecido pelo usuário. Esses dados

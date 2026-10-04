@@ -87,6 +87,13 @@ O score é heurístico e serve para ordenar candidatos. Não é uma confirmaçã
 
 O XposedOrNot recebe o email completo na URL. Use essa consulta somente para emails próprios ou expressamente autorizados. Um resultado positivo indica exposição histórica conhecida; não representa má reputação e não confirma que a senha atual ainda esteja comprometida.
 
+### Validação de CNPJ
+
+- Aceita CNPJs numéricos históricos e o formato alfanumérico implantado pela Receita Federal em 2026.
+- Remove a máscara, converte letras para maiúsculas e preserva a representação formatada para exibição.
+- Valida localmente os dois dígitos verificadores pelo módulo 11 oficial, sem consultar a rede.
+- Rejeita bases repetidas, caracteres inválidos e dígitos verificadores não numéricos.
+
 ### Orquestração e interface
 
 - Jobs assíncronos com identificador UUID, timeout configurável e fila com limite global de concorrência.
@@ -327,7 +334,6 @@ Os testes cobrem rate limiting, CORS, validação de contexto, geração de vari
 
 ### CNPJ
 
-- Validação local de formato e dígitos verificadores.
 - Integração com dados abertos oficiais da Receita Federal e adapters opcionais de APIs públicas permitidas.
 - Exibição de situação cadastral, nome empresarial, nomes fantasia, CNAEs, município e estabelecimentos.
 - Pivôs controlados para domínio institucional, Certificate Transparency e presença pública da organização.
