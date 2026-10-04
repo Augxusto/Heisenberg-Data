@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -87,6 +88,7 @@ func newMux(orch *orchestrator.Orchestrator, rateLimit *middleware.RateLimiter) 
 	mux.HandleFunc("GET /investigate/{id}/status", handleStatus(orch))
 	mux.HandleFunc("GET /investigate/{id}/report", handleReport(orch))
 	mux.HandleFunc("GET /investigate/{id}/export/json", handleJSONExport(orch))
+	mux.HandleFunc("GET /investigate/{id}/export/pdf", handlePDFExport(orch))
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte(`{"status":"ok"}`))
@@ -368,6 +370,37 @@ func handleJSONExport(orch *orchestrator.Orchestrator) http.HandlerFunc {
 		if err := encoder.Encode(reports.Build(job, view, time.Now())); err != nil {
 			log.Printf("erro ao exportar relatório JSON %s: %v", job.ID, err)
 		}
+	}
+}
+
+func handlePDFExport(orch *orchestrator.Orchestrator) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		job, ok := orch.GetJob(r.PathValue("id"))
+		if !ok {
+			http.Error(w, `{"error":"job não encontrado"}`, http.StatusNotFound)
+			return
+		}
+		if job.Status == models.StatusPending || job.Status == models.StatusRunning {
+			http.Error(w, `{"error":"a investigação ainda não foi finalizada"}`, http.StatusConflict)
+			return
+		}
+		view, err := reports.ParseView(r.URL.Query().Get("view"))
+		if err != nil {
+			http.Error(w, `{"error":`+strconvQuote(err.Error())+`}`, http.StatusBadRequest)
+			return
+		}
+
+		var buffer bytes.Buffer
+		if err := reports.RenderPDF(reports.Build(job, view, time.Now()), &buffer); err != nil {
+			log.Printf("erro ao exportar relatório PDF %s: %v", job.ID, err)
+			http.Error(w, `{"error":"não foi possível gerar o PDF"}`, http.StatusInternalServerError)
+			return
+		}
+		filename := fmt.Sprintf("heisenberg-%s-%s.pdf", job.ID, view)
+		w.Header().Set("Content-Type", "application/pdf")
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
+		w.Header().Set("Cache-Control", "no-store")
+		w.Write(buffer.Bytes())
 	}
 }
 

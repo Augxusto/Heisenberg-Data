@@ -1,0 +1,338 @@
+package reports
+
+import (
+	"fmt"
+	"io"
+	"strings"
+	"time"
+
+	"github.com/phpdave11/gofpdf"
+)
+
+const (
+	pageMargin = 16.0
+	lineHeight = 5.0
+)
+
+type pdfRenderer struct {
+	pdf      *gofpdf.Fpdf
+	text     func(string) string
+	document Document
+}
+
+// RenderPDF escreve uma representação humana do mesmo documento usado na
+// exportação JSON. O renderer nunca recebe os payloads brutos dos collectors.
+func RenderPDF(document Document, output io.Writer) error {
+	pdf := gofpdf.New("P", "mm", "A4", "")
+	pdf.SetMargins(pageMargin, 38, pageMargin)
+	pdf.SetAutoPageBreak(true, 18)
+	renderer := &pdfRenderer{
+		pdf: pdf, text: pdf.UnicodeTranslatorFromDescriptor(""), document: document,
+	}
+	renderer.configureHeaderAndFooter()
+	pdf.AddPage()
+	renderer.render()
+	return pdf.Output(output)
+}
+
+func (r *pdfRenderer) configureHeaderAndFooter() {
+	r.pdf.SetHeaderFunc(func() {
+		r.pdf.SetFillColor(12, 25, 45)
+		r.pdf.Rect(0, 0, 210, 31, "F")
+		r.pdf.SetXY(pageMargin, 8)
+		r.pdf.SetTextColor(91, 214, 168)
+		r.pdf.SetFont("Helvetica", "B", 10)
+		r.pdf.CellFormat(0, 5, r.t("HEISENBERG DATA"), "", 1, "L", false, 0, "")
+		r.pdf.SetX(pageMargin)
+		r.pdf.SetTextColor(255, 255, 255)
+		r.pdf.SetFont("Helvetica", "B", 17)
+		r.pdf.CellFormat(145, 8, r.t(r.document.Title), "", 0, "L", false, 0, "")
+		r.pdf.SetFillColor(32, 56, 79)
+		r.pdf.SetFont("Helvetica", "B", 8)
+		r.pdf.CellFormat(30, 8, r.t(strings.ToUpper(string(r.document.View))), "", 1, "C", true, 0, "")
+		r.pdf.SetXY(pageMargin, 38)
+	})
+	r.pdf.SetFooterFunc(func() {
+		r.pdf.SetY(-13)
+		r.pdf.SetDrawColor(213, 220, 228)
+		r.pdf.Line(pageMargin, r.pdf.GetY(), 194, r.pdf.GetY())
+		r.pdf.SetY(-10)
+		r.pdf.SetTextColor(91, 103, 116)
+		r.pdf.SetFont("Helvetica", "", 7)
+		generated := "Gerado em " + formatTime(r.document.GeneratedAt)
+		r.pdf.CellFormat(150, 5, r.t(generated), "", 0, "L", false, 0, "")
+		r.pdf.CellFormat(28, 5, r.t(fmt.Sprintf("Página %d", r.pdf.PageNo())), "", 0, "R", false, 0, "")
+	})
+}
+
+func (r *pdfRenderer) render() {
+	r.lead()
+	r.metrics()
+	r.section("Escopo e cautelas")
+	for _, warning := range r.document.Warnings {
+		r.notice(warning)
+	}
+	r.specializedAnalysis()
+	r.findings()
+	if r.document.View == ViewTechnical {
+		r.candidates()
+		r.evidence()
+		r.modules()
+	}
+	r.timeline()
+	r.sources()
+}
+
+func (r *pdfRenderer) lead() {
+	r.pdf.SetTextColor(25, 39, 55)
+	r.pdf.SetFont("Helvetica", "B", 12)
+	r.pdf.CellFormat(0, 7, r.t("Investigação"), "", 1, "L", false, 0, "")
+	r.keyValue("Alvo", r.document.Investigation.Target)
+	r.keyValue("Tipo", string(r.document.Investigation.TargetType))
+	r.keyValue("Status", string(r.document.Investigation.Status))
+	r.keyValue("ID", r.document.Investigation.ID)
+	r.pdf.Ln(2)
+}
+
+func (r *pdfRenderer) metrics() {
+	items := []struct {
+		label string
+		value int
+	}{
+		{"Achados", r.document.Summary.FindingCount},
+		{"Evidências", r.document.Summary.EvidenceCount},
+		{"Fontes", r.document.Summary.SourceCount},
+		{"Candidatos", r.document.Summary.CandidateCount},
+		{"Vazamentos", r.document.Summary.BreachCount},
+		{"Erros de fonte", r.document.Summary.ErrorCount},
+	}
+	startY := r.pdf.GetY()
+	for index, item := range items {
+		x := pageMargin + float64(index%3)*59.5
+		y := startY + float64(index/3)*19
+		r.pdf.SetXY(x, y)
+		r.pdf.SetFillColor(241, 245, 249)
+		r.pdf.SetDrawColor(220, 227, 235)
+		r.pdf.Rect(x, y, 55.5, 16, "DF")
+		r.pdf.SetXY(x+3, y+2)
+		r.pdf.SetTextColor(16, 92, 77)
+		r.pdf.SetFont("Helvetica", "B", 13)
+		r.pdf.CellFormat(18, 6, fmt.Sprintf("%d", item.value), "", 0, "L", false, 0, "")
+		r.pdf.SetTextColor(82, 96, 109)
+		r.pdf.SetFont("Helvetica", "", 8)
+		r.pdf.SetXY(x+3, y+9)
+		r.pdf.CellFormat(49, 4, r.t(item.label), "", 0, "L", false, 0, "")
+	}
+	r.pdf.SetXY(pageMargin, startY+38)
+}
+
+func (r *pdfRenderer) specializedAnalysis() {
+	if analysis := r.document.EmailAnalysis; analysis != nil {
+		r.section("Análise do email")
+		r.keyValue("Normalizado", analysis.Normalized)
+		r.keyValue("Domínio", analysis.Domain+" ("+analysis.DomainType+")")
+		r.keyValue("Recebe email", yesNo(analysis.ReceivesEmail)+" - MX: "+analysis.MXStatus)
+		r.keyValue("Pivô sugerido", analysis.SuggestedPivot)
+	}
+	if breach := r.document.BreachReport; breach != nil {
+		r.section("Exposição histórica conhecida")
+		r.keyValue("Fonte", breach.Source)
+		r.keyValue("Estado", string(breach.Status))
+		for _, item := range breach.Breaches {
+			r.bullet(item.Title + " - " + item.BreachDate)
+		}
+	}
+	if company := r.document.CNPJReport; company != nil {
+		r.section("Dados públicos da empresa")
+		r.keyValue("CNPJ", company.FormattedCNPJ)
+		r.keyValue("Razão social", company.LegalName)
+		r.keyValue("Nome fantasia", company.TradeName)
+		r.keyValue("Situação", company.RegistrationStatus)
+		r.keyValue("Atividade principal", company.PrimaryActivity.Description)
+		r.keyValue("Domínio institucional", company.InstitutionalDomain)
+	}
+}
+
+func (r *pdfRenderer) findings() {
+	r.section("Achados")
+	if len(r.document.Findings) == 0 {
+		r.empty("Nenhum achado normalizado foi produzido.")
+		return
+	}
+	for _, finding := range r.document.Findings {
+		r.keep(19)
+		r.pdf.SetTextColor(24, 39, 56)
+		r.pdf.SetFont("Helvetica", "B", 9)
+		r.pdf.MultiCell(0, lineHeight, r.t(finding.Value), "", "L", false)
+		r.pdf.SetTextColor(72, 88, 103)
+		r.pdf.SetFont("Helvetica", "", 8)
+		meta := fmt.Sprintf("%s | confiança %s (%.0f%%) | fontes: %s", finding.Type, finding.ConfidenceLabel, finding.Confidence*100, strings.Join(finding.Sources, ", "))
+		r.pdf.MultiCell(0, 4, r.t(meta), "", "L", false)
+		if finding.ConfidenceWarning != "" {
+			r.inlineWarning(finding.ConfidenceWarning)
+		}
+		r.pdf.Ln(2)
+	}
+}
+
+func (r *pdfRenderer) candidates() {
+	r.section("Candidatos correlacionados")
+	if len(r.document.Candidates) == 0 {
+		r.empty("Nenhum candidato foi correlacionado.")
+		return
+	}
+	for _, candidate := range r.document.Candidates {
+		r.keep(14)
+		r.pdf.SetTextColor(24, 39, 56)
+		r.pdf.SetFont("Helvetica", "B", 9)
+		r.pdf.CellFormat(0, 5, r.t(fmt.Sprintf("%s - score %.0f%%", candidate.DisplayName, candidate.Score*100)), "", 1, "L", false, 0, "")
+		if len(candidate.Contradictions) > 0 {
+			r.inlineWarning("Contradições: " + strings.Join(candidate.Contradictions, "; "))
+		}
+	}
+}
+
+func (r *pdfRenderer) evidence() {
+	r.section("Evidências")
+	if len(r.document.Evidence) == 0 {
+		r.empty("Nenhuma evidência adicional foi registrada.")
+		return
+	}
+	for _, evidence := range r.document.Evidence {
+		r.keep(16)
+		r.pdf.SetTextColor(24, 39, 56)
+		r.pdf.SetFont("Helvetica", "B", 9)
+		title := evidence.Title
+		if title == "" {
+			title = evidence.URL
+		}
+		r.pdf.MultiCell(0, lineHeight, r.t(title), "", "L", false)
+		r.pdf.SetTextColor(72, 88, 103)
+		r.pdf.SetFont("Helvetica", "", 8)
+		r.pdf.MultiCell(0, 4, r.t(fmt.Sprintf("%s | confiabilidade %.0f%%", evidence.Source, evidence.Reliability*100)), "", "L", false)
+		if evidence.Snippet != "" {
+			r.pdf.MultiCell(0, 4, r.t(evidence.Snippet), "", "L", false)
+		}
+		r.pdf.Ln(2)
+	}
+}
+
+func (r *pdfRenderer) modules() {
+	r.section("Estado das fontes")
+	if len(r.document.Modules) == 0 {
+		r.empty("Nenhum módulo foi registrado.")
+		return
+	}
+	for _, module := range r.document.Modules {
+		line := module.Source + " - " + module.Status
+		if module.Error != "" {
+			line += ": " + module.Error
+		}
+		r.bullet(line)
+	}
+}
+
+func (r *pdfRenderer) timeline() {
+	r.section("Linha do tempo")
+	for _, event := range r.document.Timeline {
+		prefix := formatTime(event.At)
+		if event.Source != "" {
+			prefix += " | " + event.Source
+		}
+		r.bullet(prefix + " - " + event.Description)
+	}
+}
+
+func (r *pdfRenderer) sources() {
+	r.section("Fontes e links")
+	if len(r.document.Sources) == 0 {
+		r.empty("Nenhum link público foi registrado.")
+		return
+	}
+	for _, source := range r.document.Sources {
+		r.keep(14)
+		r.pdf.SetTextColor(24, 39, 56)
+		r.pdf.SetFont("Helvetica", "B", 8)
+		r.pdf.CellFormat(0, 4, r.t(source.Name), "", 1, "L", false, 0, "")
+		r.pdf.SetTextColor(25, 103, 153)
+		r.pdf.SetFont("Helvetica", "U", 7)
+		r.pdf.MultiCell(0, 4, r.t(source.URL), "", "L", false)
+		r.pdf.SetFont("Helvetica", "", 7)
+		r.pdf.CellFormat(0, 4, r.t("Abrir fonte"), "", 1, "L", false, 0, source.URL)
+		r.pdf.Ln(1)
+	}
+}
+
+func (r *pdfRenderer) section(title string) {
+	r.keep(13)
+	r.pdf.Ln(3)
+	r.pdf.SetFillColor(226, 247, 239)
+	r.pdf.SetTextColor(13, 91, 72)
+	r.pdf.SetFont("Helvetica", "B", 10)
+	r.pdf.CellFormat(0, 8, r.t(title), "", 1, "L", true, 0, "")
+	r.pdf.Ln(2)
+}
+
+func (r *pdfRenderer) keyValue(label, value string) {
+	if strings.TrimSpace(value) == "" {
+		return
+	}
+	r.pdf.SetTextColor(74, 88, 103)
+	r.pdf.SetFont("Helvetica", "B", 8)
+	r.pdf.CellFormat(37, lineHeight, r.t(label), "", 0, "L", false, 0, "")
+	r.pdf.SetTextColor(25, 39, 55)
+	r.pdf.SetFont("Helvetica", "", 8)
+	r.pdf.MultiCell(0, lineHeight, r.t(value), "", "L", false)
+}
+
+func (r *pdfRenderer) notice(message string) {
+	r.keep(12)
+	r.pdf.SetFillColor(255, 247, 225)
+	r.pdf.SetTextColor(112, 76, 18)
+	r.pdf.SetFont("Helvetica", "", 8)
+	r.pdf.MultiCell(0, lineHeight, r.t("ATENÇÃO: "+message), "", "L", true)
+	r.pdf.Ln(2)
+}
+
+func (r *pdfRenderer) inlineWarning(message string) {
+	r.pdf.SetTextColor(145, 83, 18)
+	r.pdf.SetFont("Helvetica", "I", 7)
+	r.pdf.MultiCell(0, 4, r.t("Limitação: "+message), "", "L", false)
+}
+
+func (r *pdfRenderer) bullet(message string) {
+	r.pdf.SetTextColor(35, 49, 64)
+	r.pdf.SetFont("Helvetica", "", 8)
+	r.pdf.MultiCell(0, lineHeight, r.t("- "+message), "", "L", false)
+}
+
+func (r *pdfRenderer) empty(message string) {
+	r.pdf.SetTextColor(92, 104, 116)
+	r.pdf.SetFont("Helvetica", "I", 8)
+	r.pdf.MultiCell(0, lineHeight, r.t(message), "", "L", false)
+}
+
+func (r *pdfRenderer) keep(height float64) {
+	_, pageHeight := r.pdf.GetPageSize()
+	if r.pdf.GetY()+height > pageHeight-18 {
+		r.pdf.AddPage()
+	}
+}
+
+func (r *pdfRenderer) t(value string) string {
+	return r.text(strings.TrimSpace(value))
+}
+
+func formatTime(value time.Time) string {
+	if value.IsZero() {
+		return "não informado"
+	}
+	return value.Local().Format("02/01/2006 15:04:05")
+}
+
+func yesNo(value bool) string {
+	if value {
+		return "sim"
+	}
+	return "não"
+}

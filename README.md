@@ -112,11 +112,12 @@ O XposedOrNot recebe o email completo na URL. Use essa consulta somente para ema
 
 ### Relatórios exportáveis
 
-- Gera relatório JSON versionado nas modalidades `summary` e `technical`.
+- Gera relatórios JSON versionados e PDFs prontos para leitura nas modalidades `summary` e `technical`.
 - O resumo limita os achados exibidos e apresenta totais, fontes e avisos essenciais.
 - O relatório técnico inclui evidências, candidatos, estado dos módulos, linha do tempo e links das fontes.
 - Cada achado recebe uma faixa de confiança legível e, quando necessário, um aviso específico sobre a limitação do sinal.
 - Os payloads brutos retornados pelas APIs externas não entram no arquivo exportado.
+- O PDF usa cabeçalho, métricas, seções legíveis, paginação e links clicáveis para as fontes públicas.
 
 ## Fontes e APIs
 
@@ -143,7 +144,7 @@ Na modalidade gratuita, o XposedOrNot documenta limites por IP e por endpoint. P
 | Camada | Tecnologias | Responsabilidade |
 | --- | --- | --- |
 | Frontend | HTML5, CSS3 e JavaScript sem framework | Validação inicial, polling, progresso, abas e apresentação dos resultados |
-| Orquestrador | Go 1.22, `net/http`, goroutines e `github.com/google/uuid` | API, jobs, collectors, concorrência, normalização, cache e score |
+| Orquestrador | Go 1.22, `net/http`, goroutines, `github.com/google/uuid` e `gofpdf` | API, jobs, collectors, concorrência, normalização, cache, score e relatórios PDF |
 | Serviço de scraping | Python 3.12, FastAPI, Uvicorn, HTTPX, Beautiful Soup e Pydantic | Fetch HTTP, redirecionamentos e seleção opcional de elementos HTML |
 | Busca web | SearXNG | Metabusca própria com saída JSON e `safe_search = 1` |
 | Infraestrutura | Docker e Docker Compose | Build, rede interna e execução dos três serviços |
@@ -265,6 +266,13 @@ Depois que o job terminar, o relatório JSON pode ser baixado em formato resumid
 ```bash
 curl -OJ -H "X-API-Key: SUA_CHAVE" \
   "http://localhost:8080/investigate/ID_DO_JOB/export/json?view=technical"
+```
+
+Para gerar o PDF, troque `json` por `pdf` no caminho:
+
+```bash
+curl -OJ -H "X-API-Key: SUA_CHAVE" \
+  "http://localhost:8080/investigate/ID_DO_JOB/export/pdf?view=summary"
 ```
 
 Tipos aceitos:

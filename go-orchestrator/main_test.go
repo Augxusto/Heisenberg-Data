@@ -187,3 +187,33 @@ func TestJSONExportReturnsVersionedTechnicalReport(t *testing.T) {
 		t.Fatalf("relatório inesperado: %+v", document)
 	}
 }
+
+func TestPDFExportReturnsAttachment(t *testing.T) {
+	orch := orchestrator.New()
+	job := orch.StartJob(models.Target{Type: models.TargetUsername, Value: "@test-user"})
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		current, ok := orch.GetJob(job.ID)
+		if ok && (current.Status == models.StatusDone || current.Status == models.StatusFailed) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("investigação não foi finalizada")
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	handler := newMux(orch, middleware.NewRateLimiter(2, time.Minute))
+	req := httptest.NewRequest(http.MethodGet, "/investigate/"+job.ID+"/export/pdf?view=summary", nil)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, req)
+	if response.Code != http.StatusOK {
+		t.Fatalf("exportação retornou %d: %s", response.Code, response.Body.String())
+	}
+	if response.Header().Get("Content-Type") != "application/pdf" || !strings.Contains(response.Header().Get("Content-Disposition"), ".pdf") {
+		t.Fatalf("headers inesperados: %+v", response.Header())
+	}
+	if !strings.HasPrefix(response.Body.String(), "%PDF-") {
+		t.Fatal("resposta não contém um PDF")
+	}
+}
