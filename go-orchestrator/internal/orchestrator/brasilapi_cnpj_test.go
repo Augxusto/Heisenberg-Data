@@ -47,6 +47,12 @@ func TestBrasilAPICNPJCollectorMapsPublicBusinessData(t *testing.T) {
 	if report.InstitutionalDomain != "example.com" {
 		t.Fatalf("domínio institucional = %q", report.InstitutionalDomain)
 	}
+	for _, field := range []string{"cnpj", "legal_name", "registration_status", "primary_activity", "address", "institutional_domain"} {
+		provenance, exists := report.Provenance[field]
+		if !exists || provenance.Source != "brasilapi_cnpj" || provenance.URL == "" || provenance.ObservedAt.IsZero() {
+			t.Fatalf("proveniência de %s = %+v", field, provenance)
+		}
+	}
 }
 
 func TestBrasilAPICNPJCollectorTreatsNotFoundAsValidEmptyReport(t *testing.T) {

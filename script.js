@@ -609,6 +609,16 @@ function renderCNPJReport(report, findings) {
     detail.className = "breach-message";
     detail.textContent = report.message || "Consulta concluída.";
     card.appendChild(detail);
+
+    const provenanceEntries = Object.values(report.provenance || {});
+    if (provenanceEntries.length > 0) {
+        const provenance = provenanceEntries[0];
+        const provenanceText = document.createElement("div");
+        provenanceText.className = "result-meta";
+        provenanceText.textContent = "Fonte: " + (provenance.source || "não informada") +
+            (provenance.observed_at ? " · observado em " + new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(new Date(provenance.observed_at)) : "");
+        card.appendChild(provenanceText);
+    }
     resultsContainer.appendChild(card);
 
     if (report.status !== "found") {

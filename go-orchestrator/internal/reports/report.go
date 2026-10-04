@@ -310,6 +310,10 @@ func cloneCNPJReport(value *models.CNPJReport) *models.CNPJReport {
 	}
 	copy := *value
 	copy.SecondaryActivities = append([]models.CNPJActivity(nil), value.SecondaryActivities...)
+	copy.Provenance = make(map[string]models.FieldProvenance, len(value.Provenance))
+	for field, provenance := range value.Provenance {
+		copy.Provenance[field] = provenance
+	}
 	return &copy
 }
 

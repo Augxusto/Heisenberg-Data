@@ -199,26 +199,33 @@ type CNPJAddress struct {
 	PostalCode   string `json:"postal_code,omitempty"`
 }
 
+type FieldProvenance struct {
+	Source     string    `json:"source"`
+	URL        string    `json:"url,omitempty"`
+	ObservedAt time.Time `json:"observed_at"`
+}
+
 type CNPJReport struct {
-	Status              CNPJLookupStatus `json:"status"`
-	Source              string           `json:"source"`
-	CheckedAt           time.Time        `json:"checked_at"`
-	CNPJ                string           `json:"cnpj"`
-	FormattedCNPJ       string           `json:"formatted_cnpj"`
-	LegalName           string           `json:"legal_name,omitempty"`
-	TradeName           string           `json:"trade_name,omitempty"`
-	RegistrationStatus  string           `json:"registration_status,omitempty"`
-	StatusDate          string           `json:"status_date,omitempty"`
-	OpeningDate         string           `json:"opening_date,omitempty"`
-	BranchType          string           `json:"branch_type,omitempty"`
-	LegalNature         string           `json:"legal_nature,omitempty"`
-	CompanySize         string           `json:"company_size,omitempty"`
-	InstitutionalDomain string           `json:"institutional_domain,omitempty"`
-	ShareCapital        float64          `json:"share_capital,omitempty"`
-	PrimaryActivity     CNPJActivity     `json:"primary_activity"`
-	SecondaryActivities []CNPJActivity   `json:"secondary_activities,omitempty"`
-	Address             CNPJAddress      `json:"address"`
-	Message             string           `json:"message,omitempty"`
+	Status              CNPJLookupStatus           `json:"status"`
+	Source              string                     `json:"source"`
+	CheckedAt           time.Time                  `json:"checked_at"`
+	CNPJ                string                     `json:"cnpj"`
+	FormattedCNPJ       string                     `json:"formatted_cnpj"`
+	LegalName           string                     `json:"legal_name,omitempty"`
+	TradeName           string                     `json:"trade_name,omitempty"`
+	RegistrationStatus  string                     `json:"registration_status,omitempty"`
+	StatusDate          string                     `json:"status_date,omitempty"`
+	OpeningDate         string                     `json:"opening_date,omitempty"`
+	BranchType          string                     `json:"branch_type,omitempty"`
+	LegalNature         string                     `json:"legal_nature,omitempty"`
+	CompanySize         string                     `json:"company_size,omitempty"`
+	InstitutionalDomain string                     `json:"institutional_domain,omitempty"`
+	ShareCapital        float64                    `json:"share_capital,omitempty"`
+	PrimaryActivity     CNPJActivity               `json:"primary_activity"`
+	SecondaryActivities []CNPJActivity             `json:"secondary_activities,omitempty"`
+	Address             CNPJAddress                `json:"address"`
+	Provenance          map[string]FieldProvenance `json:"provenance,omitempty"`
+	Message             string                     `json:"message,omitempty"`
 }
 
 // JobProgress permite que a interface acompanhe coletores demorados sem

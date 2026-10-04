@@ -119,8 +119,33 @@ func (c *BrasilAPICNPJCollector) Collect(ctx context.Context, target models.Targ
 		State: strings.TrimSpace(payload.State), PostalCode: strings.TrimSpace(payload.PostalCode),
 	}
 	report.Message = "Dados cadastrais públicos localizados."
+	report.Provenance = buildCNPJProvenance(report, result.URL)
 	result.Data = report
 	return result
+}
+
+func buildCNPJProvenance(report models.CNPJReport, sourceURL string) map[string]models.FieldProvenance {
+	provenance := make(map[string]models.FieldProvenance)
+	add := func(field string, present bool) {
+		if present {
+			provenance[field] = models.FieldProvenance{Source: report.Source, URL: sourceURL, ObservedAt: report.CheckedAt}
+		}
+	}
+	add("cnpj", report.CNPJ != "")
+	add("legal_name", report.LegalName != "")
+	add("trade_name", report.TradeName != "")
+	add("registration_status", report.RegistrationStatus != "")
+	add("status_date", report.StatusDate != "")
+	add("opening_date", report.OpeningDate != "")
+	add("branch_type", report.BranchType != "")
+	add("legal_nature", report.LegalNature != "")
+	add("company_size", report.CompanySize != "")
+	add("institutional_domain", report.InstitutionalDomain != "")
+	add("share_capital", report.ShareCapital != 0)
+	add("primary_activity", report.PrimaryActivity.Code != 0 || report.PrimaryActivity.Description != "")
+	add("secondary_activities", len(report.SecondaryActivities) > 0)
+	add("address", report.Address.Street != "" || report.Address.City != "" || report.Address.PostalCode != "")
+	return provenance
 }
 
 type brasilAPICNPJResponse struct {

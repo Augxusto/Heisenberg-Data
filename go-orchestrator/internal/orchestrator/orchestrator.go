@@ -146,6 +146,7 @@ func (o *Orchestrator) GetJob(id string) (*models.Job, bool) {
 	if job.CNPJReport != nil {
 		reportCopy := *job.CNPJReport
 		reportCopy.SecondaryActivities = append([]models.CNPJActivity(nil), job.CNPJReport.SecondaryActivities...)
+		reportCopy.Provenance = cloneFieldProvenance(job.CNPJReport.Provenance)
 		snapshot.CNPJReport = &reportCopy
 	}
 	return &snapshot, true
@@ -558,10 +559,22 @@ func extractCNPJReport(results []models.ModuleResult) *models.CNPJReport {
 		if report, ok := result.Data.(models.CNPJReport); ok {
 			copy := report
 			copy.SecondaryActivities = append([]models.CNPJActivity(nil), report.SecondaryActivities...)
+			copy.Provenance = cloneFieldProvenance(report.Provenance)
 			return &copy
 		}
 	}
 	return nil
+}
+
+func cloneFieldProvenance(input map[string]models.FieldProvenance) map[string]models.FieldProvenance {
+	if input == nil {
+		return nil
+	}
+	copy := make(map[string]models.FieldProvenance, len(input))
+	for field, provenance := range input {
+		copy[field] = provenance
+	}
+	return copy
 }
 
 func normalizeHost(host string) string {

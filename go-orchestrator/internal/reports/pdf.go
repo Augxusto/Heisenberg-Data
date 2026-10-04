@@ -3,6 +3,7 @@ package reports
 import (
 	"fmt"
 	"io"
+	"sort"
 	"strings"
 	"time"
 
@@ -182,6 +183,19 @@ func (r *pdfRenderer) specializedAnalysis() {
 		r.keyValue("Situação", company.RegistrationStatus)
 		r.keyValue("Atividade principal", company.PrimaryActivity.Description)
 		r.keyValue("Domínio institucional", company.InstitutionalDomain)
+		if r.document.View == ViewTechnical && len(company.Provenance) > 0 {
+			fields := make([]string, 0, len(company.Provenance))
+			for field := range company.Provenance {
+				fields = append(fields, field)
+			}
+			sort.Strings(fields)
+			r.pdf.SetTextColor(72, 88, 103)
+			r.pdf.SetFont("Helvetica", "", 7)
+			for _, field := range fields {
+				item := company.Provenance[field]
+				r.pdf.MultiCell(0, 4, r.t(fmt.Sprintf("%s: %s, observado em %s", field, item.Source, formatTime(item.ObservedAt))), "", "L", false)
+			}
+		}
 	}
 }
 

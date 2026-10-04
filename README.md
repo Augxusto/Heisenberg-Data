@@ -100,6 +100,7 @@ O XposedOrNot recebe o email completo na URL. Use essa consulta somente para ema
 - Rejeita bases repetidas, caracteres inválidos e dígitos verificadores não numéricos.
 - Consulta o endpoint gratuito de CNPJ da BrasilAPI somente depois da validação local.
 - Exibe razão social, nome fantasia, situação cadastral, matriz/filial, porte, natureza jurídica, capital social, endereço e CNAEs.
+- Registra em cada campo cadastral a fonte, a URL consultada e o instante de observação.
 - Descarta emails, telefones e identificadores pessoais de sócios retornados pela fonte.
 - Quando o contato público usa domínio corporativo, conserva somente o domínio e faz um pivô único em crt.sh/CertSpotter; provedores gratuitos e descartáveis são ignorados.
 
@@ -377,7 +378,6 @@ Os testes cobrem rate limiting, CORS, validação de contexto, geração de vari
 - Ingestão opcional dos arquivos oficiais de dados abertos da Receita Federal para operação local e em lote.
 - Histórico cadastral e agrupamento de matriz/filiais quando a fonte oferecer dados suficientes.
 - Ampliar o pivô atual de domínio institucional e Certificate Transparency com presença pública da organização.
-- Registro de origem e data de atualização de cada campo.
 
 ### CPF
 
