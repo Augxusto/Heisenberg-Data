@@ -368,7 +368,7 @@ function renderResults(job) {
     const usernameProfiles = getUsernameProfiles(job);
 
     if (job.target_type === "email") {
-        renderEmailReport(job.breach_report, job.email_analysis, getEmailProfiles(job));
+        renderEmailReport(job.breach_report, job.email_analysis, getEmailProfiles(job), job.findings || []);
         return;
     }
 
@@ -423,7 +423,7 @@ function renderResults(job) {
 }
 
 
-function renderEmailReport(report, analysis, profiles) {
+function renderEmailReport(report, analysis, profiles, findings) {
 
     const safeReport = report || {
         status: "error",
@@ -452,6 +452,12 @@ function renderEmailReport(report, analysis, profiles) {
     profilesPanel.setAttribute("role", "tabpanel");
     profilesPanel.hidden = true;
 
+    const pivotsPanel = document.createElement("section");
+    pivotsPanel.className = "result-tab-panel";
+    pivotsPanel.id = "email-pivots-panel";
+    pivotsPanel.setAttribute("role", "tabpanel");
+    pivotsPanel.hidden = true;
+
     const breachesPanel = document.createElement("section");
     breachesPanel.className = "result-tab-panel";
     breachesPanel.id = "email-breaches-panel";
@@ -460,7 +466,15 @@ function renderEmailReport(report, analysis, profiles) {
 
     const summaryTab = createResultTab("Resumo", summaryPanel, true);
     const domainTab = createResultTab("Validação e domínio", domainPanel, false);
-    const profilesTab = createResultTab("Perfis públicos (" + profiles.length + ")", profilesPanel, false);
+    const publicProfiles = profiles.filter(function (profile) {
+        return profile.kind !== "username_hypothesis";
+    });
+    const profilesTab = createResultTab("Perfis públicos (" + publicProfiles.length + ")", profilesPanel, false);
+    const pivotFindings = findings.filter(function (finding) { return finding.type === "subdomain"; });
+    const pivotCount = pivotFindings.length + profiles.filter(function (profile) {
+        return profile.kind === "username_hypothesis";
+    }).length;
+    const pivotsTab = createResultTab("Pivôs (" + pivotCount + ")", pivotsPanel, false);
     const breachesLabel = safeReport.status === "found"
         ? "Vazamentos (" + safeReport.count + ")"
         : "Vazamentos";
@@ -469,6 +483,7 @@ function renderEmailReport(report, analysis, profiles) {
         { button: summaryTab, panel: summaryPanel },
         { button: domainTab, panel: domainPanel },
         { button: profilesTab, panel: profilesPanel },
+        { button: pivotsTab, panel: pivotsPanel },
         { button: breachesTab, panel: breachesPanel }
     ];
 
@@ -487,12 +502,14 @@ function renderEmailReport(report, analysis, profiles) {
 
     renderEmailSummary(summaryPanel, safeReport);
     renderEmailDomainAnalysis(domainPanel, analysis);
-    renderEmailProfiles(profilesPanel, profiles);
+    renderEmailProfiles(profilesPanel, publicProfiles);
+    renderEmailPivots(pivotsPanel, pivotFindings, profiles);
     renderBreachesPanel(breachesPanel, safeReport);
     resultsContainer.appendChild(tabs);
     resultsContainer.appendChild(summaryPanel);
     resultsContainer.appendChild(domainPanel);
     resultsContainer.appendChild(profilesPanel);
+    resultsContainer.appendChild(pivotsPanel);
     resultsContainer.appendChild(breachesPanel);
 }
 
@@ -500,10 +517,82 @@ function renderEmailReport(report, analysis, profiles) {
 function getEmailProfiles(job) {
 
     return (job.raw || []).flatMap(function (module) {
-        if (!["gravatar", "github_email", "openpgp"].includes(module.source) || !Array.isArray(module.data)) {
+        if (!Array.isArray(module.data)) {
             return [];
         }
-        return module.data;
+        if (["gravatar", "github_email", "openpgp"].includes(module.source)) {
+            return module.data;
+        }
+        if (module.source === "username_recon") {
+            return module.data.filter(function (profile) {
+                return profile.status === "found";
+            }).map(function (profile) {
+                return {
+                    source: "pivô de username",
+                    kind: "username_hypothesis",
+                    username: profile.url ? profile.url.split("/").filter(Boolean).pop() : "",
+                    profile_url: profile.url,
+                    display_name: profile.platform,
+                    confidence: 0.35
+                };
+            });
+        }
+        return [];
+    });
+}
+
+
+function renderEmailPivots(container, findings, profiles) {
+
+    const hypotheses = profiles.filter(function (profile) {
+        return profile.kind === "username_hypothesis";
+    });
+    if (!findings.length && !hypotheses.length) {
+        const empty = document.createElement("div");
+        empty.className = "results-empty";
+        empty.textContent = "Nenhum resultado foi confirmado pelo pivô controlado desta investigação.";
+        container.appendChild(empty);
+        return;
+    }
+
+    const notice = document.createElement("div");
+    notice.className = "breach-disclaimer";
+    notice.textContent = "Pivôs de username são hipóteses de baixa confiança até outra fonte confirmar a associação. Subdomínios indicam infraestrutura do domínio, não uma pessoa.";
+    container.appendChild(notice);
+
+    findings.forEach(function (finding) {
+        const card = document.createElement("div");
+        card.className = "result-card";
+        const source = document.createElement("div");
+        source.className = "result-source";
+        source.textContent = "Certificate Transparency";
+        const value = document.createElement("div");
+        value.className = "result-value";
+        value.textContent = finding.value;
+        const meta = document.createElement("div");
+        meta.className = "result-meta";
+        meta.textContent = "fontes: " + (finding.sources || []).join(", ");
+        card.appendChild(source);
+        card.appendChild(value);
+        card.appendChild(meta);
+        container.appendChild(card);
+    });
+
+    hypotheses.forEach(function (profile) {
+        const card = document.createElement("div");
+        card.className = "result-card";
+        const source = document.createElement("div");
+        source.className = "result-source";
+        source.textContent = "Hipótese de username · " + (profile.display_name || "perfil público");
+        const link = document.createElement("a");
+        link.className = "result-value";
+        link.href = profile.profile_url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = profile.profile_url;
+        card.appendChild(source);
+        card.appendChild(link);
+        container.appendChild(card);
     });
 }
 
@@ -523,7 +612,8 @@ function renderEmailProfiles(container, profiles) {
         card.className = "result-card";
         const heading = document.createElement("div");
         heading.className = "result-source";
-        heading.textContent = (profile.kind === "commit" ? "Commit público · " : "") +
+        heading.textContent = (profile.kind === "commit" ? "Commit público · " :
+            profile.kind === "username_hypothesis" ? "Hipótese de username · " : "") +
             (profile.display_name || profile.username || "Perfil público");
         card.appendChild(heading);
 

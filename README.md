@@ -71,6 +71,8 @@ O score é heurístico e serve para ordenar candidatos. Não é uma confirmaçã
 - Consulta registros MX pelo resolvedor DNS do Go, reconhece `null MX` e diferencia ausência de MX de falha temporária na consulta.
 - Classifica o domínio por lista local como provedor gratuito, descartável ou corporativo/próprio.
 - Sugere pivô de username para provedores gratuitos/descartáveis e pivô de domínio para endereços corporativos.
+- Executa no máximo um nível de pivô: `UsernameCollector` para username candidato ou crt.sh/CertSpotter para domínio corporativo com MX válido.
+- Mantém hipóteses de username com confiança baixa e apresenta subdomínios separadamente, sem tratá-los como confirmação de identidade.
 - Exibe a análise técnica em uma aba própria e não realiza sondagem SMTP.
 - Consulta perfis públicos do Gravatar pelo hash SHA-256 oficial e mostra nome, bio, localização, empresa e contas verificadas quando disponíveis.
 - Pesquisa no GitHub perfis cujo email público corresponde exatamente ao alvo e commits públicos com `author-email:`; commits sem conta vinculada permanecem evidência de menor confiança.

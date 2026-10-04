@@ -148,6 +148,13 @@ func (o *Orchestrator) runJob(jobID string) {
 
 	target := models.Target{Type: job.TargetType, Value: job.Target, Person: job.Person}
 	results := o.collectAll(ctx, target, jobID)
+	if target.Type == models.TargetEmail {
+		if analysis := extractEmailAnalysis(results); analysis != nil {
+			for _, derived := range buildEmailPivotTargets(*analysis) {
+				results = append(results, o.collectDerived(ctx, derived, jobID)...)
+			}
+		}
+	}
 
 	findings := normalize(results)
 	findings = deduplicate(findings)
@@ -170,6 +177,68 @@ func (o *Orchestrator) runJob(jobID string) {
 		storedJob.UpdatedAt = time.Now()
 	}
 	o.mu.Unlock()
+}
+
+// collectDerived executa apenas um nível de pivô. Collectors progressivos são
+// tratados como uma única unidade para o fan-out derivado não alterar nem
+// reiniciar os contadores da investigação principal.
+func (o *Orchestrator) collectDerived(ctx context.Context, target models.Target, jobID string) []models.ModuleResult {
+	active := make([]Collector, 0, len(o.collectors))
+	for _, collector := range o.collectors {
+		if collector.Supports(target.Type) && isAllowedEmailPivotCollector(target.Type, collector.Name()) {
+			active = append(active, collector)
+		}
+	}
+	o.addProgressTotal(jobID, len(active))
+	results := make([]models.ModuleResult, len(active))
+	var wg sync.WaitGroup
+	for index, collector := range active {
+		wg.Add(1)
+		go func(index int, collector Collector) {
+			defer wg.Done()
+			defer func() {
+				if recovered := recover(); recovered != nil {
+					results[index] = models.ModuleResult{
+						Source: collector.Name(), FetchedAt: time.Now(), Error: "collector interrompido",
+					}
+				}
+			}()
+			results[index] = collector.Collect(ctx, target)
+		}(index, collector)
+	}
+	wg.Wait()
+	for _, result := range results {
+		o.recordCollectorProgress(jobID, result)
+	}
+	return results
+}
+
+func isAllowedEmailPivotCollector(targetType models.TargetType, name string) bool {
+	switch targetType {
+	case models.TargetDomain:
+		return name == "crtsh" || name == "certspotter"
+	case models.TargetUsername:
+		return name == "username_recon"
+	default:
+		return false
+	}
+}
+
+func buildEmailPivotTargets(analysis models.EmailAnalysis) []models.Target {
+	if analysis.MXStatus != "found" {
+		return nil
+	}
+	switch analysis.SuggestedPivot {
+	case "domain":
+		if analysis.Domain != "" {
+			return []models.Target{{Type: models.TargetDomain, Value: analysis.Domain}}
+		}
+	case "username":
+		if analysis.UsernameCandidate != "" {
+			return []models.Target{{Type: models.TargetUsername, Value: analysis.UsernameCandidate}}
+		}
+	}
+	return nil
 }
 
 func (o *Orchestrator) cleanupExpiredLocked(now time.Time) {
@@ -235,6 +304,15 @@ func (o *Orchestrator) setProgressTotal(jobID string, total int) {
 	defer o.mu.Unlock()
 	if job, ok := o.jobs[jobID]; ok {
 		job.Progress.Total = total
+		job.UpdatedAt = time.Now()
+	}
+}
+
+func (o *Orchestrator) addProgressTotal(jobID string, additional int) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if job, ok := o.jobs[jobID]; ok {
+		job.Progress.Total += additional
 		job.UpdatedAt = time.Now()
 	}
 }
