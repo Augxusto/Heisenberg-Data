@@ -17,6 +17,7 @@ const (
 	emailDomainCorporate  = "corporate"
 	emailDomainFree       = "free_provider"
 	emailDomainDisposable = "disposable"
+	emailDomainRelay      = "privacy_relay"
 )
 
 var freeEmailDomains = map[string]struct{}{
@@ -30,6 +31,17 @@ var disposableEmailDomains = map[string]struct{}{
 	"10minutemail.com": {}, "guerrillamail.com": {}, "guerrillamailblock.com": {},
 	"mailinator.com": {}, "maildrop.cc": {}, "temp-mail.org": {}, "tempmail.com": {},
 	"trashmail.com": {}, "yopmail.com": {}, "sharklasers.com": {}, "dispostable.com": {},
+}
+
+var privacyRelayDomains = map[string]struct{}{
+	"duck.com": {}, "mozmail.com": {},
+}
+
+var functionalLocalParts = map[string]struct{}{
+	"admin": {}, "billing": {}, "contato": {}, "contact": {}, "financeiro": {},
+	"hello": {}, "info": {}, "legal": {}, "marketing": {}, "noreply": {},
+	"no-reply": {}, "privacy": {}, "rh": {}, "sales": {}, "security": {},
+	"suporte": {}, "support": {}, "vendas": {}, "webmaster": {},
 }
 
 type mailResolver interface {
@@ -164,10 +176,23 @@ func normalizeEmail(value string) (models.EmailAnalysis, error) {
 	} else if _, free := freeEmailDomains[domain]; free {
 		domainType = emailDomainFree
 		pivot = "username"
+	} else if isPrivacyRelayDomain(domain) {
+		domainType = emailDomainRelay
+		pivot = "none"
 	}
 
 	username := comparisonLocal
 	if strings.ContainsAny(username, "+=%") {
+		username = ""
+	}
+	functionalLocal := strings.SplitN(comparisonLocal, "+", 2)[0]
+	if _, functional := functionalLocalParts[functionalLocal]; functional {
+		username = ""
+		if pivot == "username" {
+			pivot = "none"
+		}
+	}
+	if domainType == emailDomainRelay {
 		username = ""
 	}
 
@@ -181,4 +206,11 @@ func normalizeEmail(value string) (models.EmailAnalysis, error) {
 		UsernameCandidate: username,
 		SuggestedPivot:    pivot,
 	}, nil
+}
+
+func isPrivacyRelayDomain(domain string) bool {
+	if _, exact := privacyRelayDomains[domain]; exact {
+		return true
+	}
+	return strings.HasSuffix(domain, ".mozmail.com")
 }

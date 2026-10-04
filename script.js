@@ -952,7 +952,8 @@ function renderEmailDomainAnalysis(container, analysis) {
     const domainLabels = {
         corporate: "Domínio corporativo ou próprio",
         free_provider: "Provedor gratuito",
-        disposable: "Domínio descartável"
+        disposable: "Domínio descartável",
+        privacy_relay: "Alias ou relay de privacidade"
     };
     const card = document.createElement("div");
     card.className = "result-card breach-summary " + (analysis.receives_email ? "clear" : "warning");
@@ -975,7 +976,9 @@ function renderEmailDomainAnalysis(container, analysis) {
     appendBreachMetric(metrics, "Email normalizado", analysis.normalized);
     appendBreachMetric(metrics, "Domínio", analysis.domain);
     appendBreachMetric(metrics, "Tipo", domainLabels[analysis.domain_type] || analysis.domain_type);
-    appendBreachMetric(metrics, "Pivô sugerido", analysis.suggested_pivot === "domain" ? "Domínio" : "Username");
+    appendBreachMetric(metrics, "Pivô sugerido", analysis.suggested_pivot === "domain"
+        ? "Domínio"
+        : analysis.suggested_pivot === "username" ? "Username" : "Nenhum");
     card.appendChild(metrics);
 
     const comparison = document.createElement("p");

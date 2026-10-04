@@ -70,7 +70,9 @@ O score é heurístico e serve para ordenar candidatos. Não é uma confirmaçã
 - Para Gmail e Googlemail, ignora pontos e `+tag` somente na chave de comparação, sem alterar o valor original.
 - Consulta registros MX pelo resolvedor DNS do Go, reconhece `null MX` e usa o fallback padrão A/AAAA quando não existe MX explícito.
 - Diferencia domínio inexistente, declaração explícita de `null MX` e falha temporária na resolução DNS.
-- Classifica o domínio por lista local como provedor gratuito, descartável ou corporativo/próprio.
+- Classifica o domínio por lista local como provedor gratuito, descartável, relay de privacidade ou corporativo/próprio.
+- Reconhece aliases `duck.com` e domínios do Firefox Relay documentados publicamente, sem tentar associá-los à identidade de destino.
+- Impede pivôs pessoais para contas funcionais comuns como `admin`, `contato`, `security`, `suporte` e `vendas`.
 - Sugere pivô de username para provedores gratuitos/descartáveis e pivô de domínio para endereços corporativos.
 - Executa os pivôs atuais em um nível: `UsernameCollector` para username candidato ou crt.sh/CertSpotter para domínio corporativo apto a receber email por MX ou fallback A/AAAA.
 - Insere alvos derivados em uma fila deduplicada, com profundidade e orçamento configuráveis por investigação.
@@ -367,7 +369,7 @@ Os testes cobrem rate limiting, CORS, validação de contexto, geração de vari
 
 ### Email
 
-- Ampliar e atualizar periodicamente as listas de descartáveis, aliases, relays e contas funcionais.
+- Ampliar e atualizar periodicamente as listas de descartáveis, aliases, relays e contas funcionais a partir de fontes versionadas.
 - Adicionar busca web autorizada e políticas de orçamento para novos pivôs.
 
 ### CNPJ

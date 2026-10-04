@@ -259,6 +259,9 @@ func reportWarnings(job *models.Job) []string {
 	}
 	if job.TargetType == models.TargetEmail {
 		warnings = append(warnings, "Resultados de vazamentos indicam exposição histórica conhecida, não reputação nem comprometimento atual.")
+		if job.EmailAnalysis != nil && job.EmailAnalysis.DomainType == "privacy_relay" {
+			warnings = append(warnings, "O endereço usa um relay de privacidade e não deve ser tratado como identificador direto da caixa postal de destino.")
+		}
 	}
 	if job.TargetType == models.TargetCNPJ {
 		warnings = append(warnings, "Dados cadastrais empresariais refletem a fonte e a data da consulta; confirme decisões em canal oficial.")

@@ -132,3 +132,33 @@ func TestDisposableDomainClassification(t *testing.T) {
 		t.Fatalf("classificação inesperada: %+v", analysis)
 	}
 }
+
+func TestPrivacyRelayDoesNotCreateIdentityPivot(t *testing.T) {
+	for _, address := range []string{"random@duck.com", "shopping@custom.mozmail.com"} {
+		analysis, err := normalizeEmail(address)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if analysis.DomainType != emailDomainRelay || analysis.SuggestedPivot != "none" || analysis.UsernameCandidate != "" {
+			t.Fatalf("relay %q classificado incorretamente: %+v", address, analysis)
+		}
+	}
+}
+
+func TestFunctionalMailboxDoesNotBecomeUsername(t *testing.T) {
+	free, err := normalizeEmail("support@gmail.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if free.UsernameCandidate != "" || free.SuggestedPivot != "none" {
+		t.Fatalf("conta funcional gratuita gerou pivô: %+v", free)
+	}
+
+	corporate, err := normalizeEmail("contato@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if corporate.UsernameCandidate != "" || corporate.SuggestedPivot != "domain" {
+		t.Fatalf("conta funcional corporativa perdeu pivô de domínio: %+v", corporate)
+	}
+}
