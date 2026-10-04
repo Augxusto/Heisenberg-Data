@@ -496,7 +496,6 @@ function renderEmailSummary(container, report) {
     const statusContent = {
         found: ["Exposição conhecida localizada", "warning"],
         not_found: ["Nenhum registro localizado", "clear"],
-        not_configured: ["Consulta não configurada", "neutral"],
         error: ["Consulta indisponível", "error"]
     }[report.status] || ["Resultado desconhecido", "neutral"];
 
@@ -513,7 +512,7 @@ function renderEmailSummary(container, report) {
     appendBreachMetric(metrics, "Ocorrências", String(report.count || 0));
     appendBreachMetric(metrics, "Primeiro registro", formatBreachDate(report.first_breach_date));
     appendBreachMetric(metrics, "Último registro", formatBreachDate(report.last_breach_date));
-    appendBreachMetric(metrics, "Fonte", report.source === "haveibeenpwned" ? "Have I Been Pwned" : (report.source || "Indisponível"));
+    appendBreachMetric(metrics, "Fonte", report.source === "xposedornot" ? "XposedOrNot" : (report.source || "Indisponível"));
     card.appendChild(metrics);
 
     const message = document.createElement("p");
@@ -523,7 +522,7 @@ function renderEmailSummary(container, report) {
 
     const disclaimer = document.createElement("div");
     disclaimer.className = "breach-disclaimer";
-    disclaimer.textContent = "Este resultado indica exposição histórica conhecida. Não avalia a reputação do titular nem confirma que uma senha atual esteja comprometida.";
+    disclaimer.textContent = "Este resultado indica exposição histórica conhecida. Não avalia a reputação do titular nem confirma que uma senha atual esteja comprometida. A consulta gratuita envia o endereço completo ao XposedOrNot.";
     card.appendChild(disclaimer);
     container.appendChild(card);
 }
