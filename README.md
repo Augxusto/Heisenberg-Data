@@ -17,7 +17,7 @@ Heisenberg Data é uma plataforma pessoal de OSINT para consultar fontes públic
 | Nome completo | GitHub, Wikidata e busca web pela instância própria do SearXNG | Candidatos, evidências, score explicável e contradições |
 | Email | Consulta de exposição conhecida no XposedOrNot | Aba independente de vazamentos com nomes, datas e classes de dados quando disponíveis |
 | CPF | Reconhecimento do formato na interface | Collector ainda não implementado |
-| CNPJ | Reconhecimento do formato na interface | Collector ainda não implementado |
+| CNPJ | Validação local numérica/alfanumérica e consulta na BrasilAPI | Cadastro empresarial público e pivô controlado para domínio institucional |
 
 ## Funcionalidades implementadas
 
@@ -325,7 +325,7 @@ docker compose config --quiet
 docker compose build orchestrator
 ```
 
-Os testes cobrem rate limiting, CORS, validação de contexto, geração de variantes, correlação de pessoas, classificação de usernames, collectors de domínio, GitHub, SearXNG, Wikidata e XposedOrNot.
+Os testes cobrem rate limiting, CORS, validação de contexto, geração de variantes, correlação de pessoas, classificação de usernames, CNPJ, relatórios JSON/PDF e collectors de domínio, GitHub, SearXNG, Wikidata e XposedOrNot.
 
 ## Segurança, privacidade e uso responsável
 
@@ -350,7 +350,7 @@ Os testes cobrem rate limiting, CORS, validação de contexto, geração de vari
 - Os modos avançados do scraper ainda não executam JavaScript nem resolvem desafios anti-bot.
 - O score de identidade ainda precisa ser calibrado com um conjunto de referência e métricas de falsos positivos.
 - XposedOrNot envia o email completo e possui cotas gratuitas por IP.
-- CPF e CNPJ ainda não possuem collectors.
+- CPF ainda não possui validação nem fluxo próprio no backend.
 
 ## Roadmap
 
@@ -365,7 +365,7 @@ Os testes cobrem rate limiting, CORS, validação de contexto, geração de vari
 
 - Ingestão opcional dos arquivos oficiais de dados abertos da Receita Federal para operação local e em lote.
 - Histórico cadastral e agrupamento de matriz/filiais quando a fonte oferecer dados suficientes.
-- Pivôs controlados para domínio institucional, Certificate Transparency e presença pública da organização.
+- Ampliar o pivô atual de domínio institucional e Certificate Transparency com presença pública da organização.
 - Registro de origem e data de atualização de cada campo.
 
 ### CPF
@@ -383,7 +383,7 @@ Os testes cobrem rate limiting, CORS, validação de contexto, geração de vari
 - Scores distintos para associação email-conta e conta-pessoa.
 - Persistência com PostgreSQL e cache/fila com Redis, ambos com TTL.
 - Criptografia de campos sensíveis e HMAC para deduplicação interna de emails.
-- Exportação de relatório com proveniência, timestamps e versão das regras.
+- Persistir relatórios exportáveis com proveniência, timestamps e versão das regras junto ao histórico da investigação.
 
 ### Produto e infraestrutura
 
