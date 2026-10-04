@@ -219,6 +219,19 @@ type JobProgress struct {
 	Errors      int `json:"errors"`
 }
 
+// PivotProgress torna explícitos os limites do fan-out derivado. O orçamento
+// conta alvos derivados, não o número de collectors executados para cada alvo.
+type PivotProgress struct {
+	MaxDepth         int `json:"max_depth"`
+	TargetBudget     int `json:"target_budget"`
+	Scheduled        int `json:"scheduled"`
+	Completed        int `json:"completed"`
+	DeepestLevel     int `json:"deepest_level"`
+	SkippedDuplicate int `json:"skipped_duplicate"`
+	SkippedBudget    int `json:"skipped_budget"`
+	SkippedDepth     int `json:"skipped_depth"`
+}
+
 // Job representa uma investigação completa, do disparo até o relatório final.
 type Job struct {
 	ID            string             `json:"id"`
@@ -236,6 +249,7 @@ type Job struct {
 	EmailAnalysis *EmailAnalysis     `json:"email_analysis,omitempty"`
 	CNPJReport    *CNPJReport        `json:"cnpj_report,omitempty"`
 	Progress      JobProgress        `json:"progress"`
+	Pivots        PivotProgress      `json:"pivots"`
 	Error         string             `json:"error,omitempty"`
 }
 

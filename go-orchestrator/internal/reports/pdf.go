@@ -75,12 +75,24 @@ func (r *pdfRenderer) render() {
 	r.specializedAnalysis()
 	r.findings()
 	if r.document.View == ViewTechnical {
+		r.pivots()
 		r.candidates()
 		r.evidence()
 		r.modules()
 	}
 	r.timeline()
 	r.sources()
+}
+
+func (r *pdfRenderer) pivots() {
+	r.section("Controle de pivôs")
+	r.keyValue("Profundidade", fmt.Sprintf("%d de %d", r.document.Pivots.DeepestLevel, r.document.Pivots.MaxDepth))
+	r.keyValue("Orçamento", fmt.Sprintf("%d de %d alvos", r.document.Pivots.Scheduled, r.document.Pivots.TargetBudget))
+	r.keyValue("Concluídos", fmt.Sprintf("%d", r.document.Pivots.Completed))
+	skipped := r.document.Pivots.SkippedDuplicate + r.document.Pivots.SkippedBudget + r.document.Pivots.SkippedDepth
+	if skipped > 0 {
+		r.inlineWarning(fmt.Sprintf("%d alvos derivados foram descartados por duplicidade ou limite.", skipped))
+	}
 }
 
 func (r *pdfRenderer) lead() {

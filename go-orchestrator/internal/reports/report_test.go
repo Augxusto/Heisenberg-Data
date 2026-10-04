@@ -22,6 +22,7 @@ func TestBuildTechnicalReportIncludesProvenanceWithoutRawPayloads(t *testing.T) 
 			Source: "gravatar", URL: "https://api.gravatar.com/v3/profiles/hash",
 			Data: map[string]string{"must_not": "appear"}, FetchedAt: now.Add(-20 * time.Second),
 		}},
+		Pivots: models.PivotProgress{MaxDepth: 2, TargetBudget: 6, Scheduled: 1, Completed: 1, DeepestLevel: 1},
 	}
 
 	document := Build(job, ViewTechnical, now)
@@ -33,6 +34,9 @@ func TestBuildTechnicalReportIncludesProvenanceWithoutRawPayloads(t *testing.T) 
 	}
 	if document.Findings[0].ConfidenceLabel != "baixa" || document.Findings[0].ConfidenceWarning == "" {
 		t.Fatalf("confiança = %+v", document.Findings[0])
+	}
+	if document.Pivots.Scheduled != 1 || document.Pivots.Completed != 1 {
+		t.Fatalf("pivôs = %+v", document.Pivots)
 	}
 	encoded, err := json.Marshal(document)
 	if err != nil {

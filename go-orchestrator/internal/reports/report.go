@@ -42,6 +42,7 @@ type Document struct {
 	Timeline      []TimelineEvent           `json:"timeline"`
 	Sources       []Source                  `json:"sources,omitempty"`
 	Warnings      []string                  `json:"warnings"`
+	Pivots        models.PivotProgress      `json:"pivots"`
 	EmailAnalysis *models.EmailAnalysis     `json:"email_analysis,omitempty"`
 	BreachReport  *models.EmailBreachReport `json:"breach_report,omitempty"`
 	CNPJReport    *models.CNPJReport        `json:"cnpj_report,omitempty"`
@@ -110,6 +111,7 @@ func Build(job *models.Job, view View, generatedAt time.Time) Document {
 		BreachReport:  cloneBreachReport(job.BreachReport),
 		CNPJReport:    cloneCNPJReport(job.CNPJReport),
 		Warnings:      reportWarnings(job),
+		Pivots:        job.Pivots,
 	}
 
 	document.Findings = reportFindings(job.Findings)
@@ -257,6 +259,12 @@ func reportWarnings(job *models.Job) []string {
 	}
 	if job.TargetType == models.TargetCNPJ {
 		warnings = append(warnings, "Dados cadastrais empresariais refletem a fonte e a data da consulta; confirme decisões em canal oficial.")
+	}
+	if job.Pivots.SkippedBudget > 0 {
+		warnings = append(warnings, fmt.Sprintf("%d pivô(s) foram ignorados porque o orçamento da investigação foi atingido.", job.Pivots.SkippedBudget))
+	}
+	if job.Pivots.SkippedDepth > 0 {
+		warnings = append(warnings, fmt.Sprintf("%d pivô(s) foram ignorados porque excederiam a profundidade máxima.", job.Pivots.SkippedDepth))
 	}
 	return warnings
 }

@@ -328,9 +328,12 @@ async function pollJobUntilDone(jobId) {
 
         if (status.progress && status.progress.total > 0) {
             const progress = status.progress;
+            const pivotStatus = status.pivots && status.pivots.scheduled > 0
+                ? " · pivôs " + status.pivots.completed + "/" + status.pivots.scheduled
+                : "";
             setStatus(
                 "Consultando fontes: " + progress.checked + "/" + progress.total +
-                " · " + progress.found + " evidência(s) encontrada(s)",
+                " · " + progress.found + " evidência(s) encontrada(s)" + pivotStatus,
                 false
             );
             renderLiveProgress(progress, status.findings || [], status.candidates || []);
@@ -365,6 +368,7 @@ function renderResults(job) {
     resultsContainer.classList.remove("is-live");
     resultsContainer.innerHTML = "";
 	appendReportExport(job);
+	appendPivotSummary(job.pivots);
 
     const usernameProfiles = getUsernameProfiles(job);
 
@@ -426,6 +430,38 @@ function renderResults(job) {
             resultsContainer.scrollTop = previousScrollTop;
         }
     );
+}
+
+
+function appendPivotSummary(pivots) {
+
+    if (!pivots || (pivots.scheduled === 0 && pivots.skipped_duplicate === 0 && pivots.skipped_budget === 0 && pivots.skipped_depth === 0)) {
+        return;
+    }
+
+    const card = document.createElement("article");
+    card.className = "result-card pivot-summary";
+    const heading = document.createElement("div");
+    heading.className = "result-source";
+    heading.textContent = "Controle de pivôs";
+    card.appendChild(heading);
+
+    const metrics = document.createElement("div");
+    metrics.className = "breach-metrics";
+    appendBreachMetric(metrics, "Concluídos", String(pivots.completed || 0));
+    appendBreachMetric(metrics, "Orçamento usado", (pivots.scheduled || 0) + "/" + (pivots.target_budget || 0));
+    appendBreachMetric(metrics, "Profundidade", (pivots.deepest_level || 0) + "/" + (pivots.max_depth || 0));
+    const skipped = (pivots.skipped_duplicate || 0) + (pivots.skipped_budget || 0) + (pivots.skipped_depth || 0);
+    appendBreachMetric(metrics, "Descartados", String(skipped));
+    card.appendChild(metrics);
+
+    const explanation = document.createElement("p");
+    explanation.className = "breach-message";
+    explanation.textContent = skipped > 0
+        ? "Alvos repetidos ou acima dos limites foram ignorados para manter a investigação controlada."
+        : "Todos os alvos derivados ficaram dentro dos limites configurados.";
+    card.appendChild(explanation);
+    resultsContainer.appendChild(card);
 }
 
 

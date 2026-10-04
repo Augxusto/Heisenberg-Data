@@ -31,18 +31,22 @@ type progressiveUsernameCollector interface {
 }
 
 type Orchestrator struct {
-	mu         sync.RWMutex
-	jobs       map[string]*models.Job
-	collectors []Collector
-	jobSlots   chan struct{}
-	jobTTL     time.Duration
-	jobTimeout time.Duration
+	mu              sync.RWMutex
+	jobs            map[string]*models.Job
+	collectors      []Collector
+	jobSlots        chan struct{}
+	jobTTL          time.Duration
+	jobTimeout      time.Duration
+	maxPivotDepth   int
+	maxPivotTargets int
 }
 
 type Config struct {
 	MaxConcurrentJobs int
 	JobTTL            time.Duration
 	JobTimeout        time.Duration
+	MaxPivotDepth     int
+	MaxPivotTargets   int
 }
 
 func DefaultConfig() Config {
@@ -50,6 +54,8 @@ func DefaultConfig() Config {
 		MaxConcurrentJobs: 4,
 		JobTTL:            24 * time.Hour,
 		JobTimeout:        3 * time.Minute,
+		MaxPivotDepth:     2,
+		MaxPivotTargets:   6,
 	}
 }
 
@@ -68,12 +74,20 @@ func NewWithConfig(config Config, collectors ...Collector) *Orchestrator {
 	if config.JobTimeout <= 0 {
 		config.JobTimeout = defaults.JobTimeout
 	}
+	if config.MaxPivotDepth <= 0 {
+		config.MaxPivotDepth = defaults.MaxPivotDepth
+	}
+	if config.MaxPivotTargets <= 0 {
+		config.MaxPivotTargets = defaults.MaxPivotTargets
+	}
 	return &Orchestrator{
-		jobs:       make(map[string]*models.Job),
-		collectors: collectors,
-		jobSlots:   make(chan struct{}, config.MaxConcurrentJobs),
-		jobTTL:     config.JobTTL,
-		jobTimeout: config.JobTimeout,
+		jobs:            make(map[string]*models.Job),
+		collectors:      collectors,
+		jobSlots:        make(chan struct{}, config.MaxConcurrentJobs),
+		jobTTL:          config.JobTTL,
+		jobTimeout:      config.JobTimeout,
+		maxPivotDepth:   config.MaxPivotDepth,
+		maxPivotTargets: config.MaxPivotTargets,
 	}
 }
 
@@ -88,6 +102,9 @@ func (o *Orchestrator) StartJob(target models.Target) *models.Job {
 		Status:     models.StatusPending,
 		CreatedAt:  time.Now(),
 		UpdatedAt:  time.Now(),
+		Pivots: models.PivotProgress{
+			MaxDepth: o.maxPivotDepth, TargetBudget: o.maxPivotTargets,
+		},
 	}
 
 	o.mu.Lock()
@@ -123,6 +140,7 @@ func (o *Orchestrator) GetJob(id string) (*models.Job, bool) {
 	if job.EmailAnalysis != nil {
 		analysisCopy := *job.EmailAnalysis
 		analysisCopy.MXHosts = append([]string(nil), job.EmailAnalysis.MXHosts...)
+		analysisCopy.FallbackAddresses = append([]string(nil), job.EmailAnalysis.FallbackAddresses...)
 		snapshot.EmailAnalysis = &analysisCopy
 	}
 	if job.CNPJReport != nil {
@@ -153,19 +171,7 @@ func (o *Orchestrator) runJob(jobID string) {
 
 	target := models.Target{Type: job.TargetType, Value: job.Target, Person: job.Person}
 	results := o.collectAll(ctx, target, jobID)
-	if target.Type == models.TargetEmail {
-		if analysis := extractEmailAnalysis(results); analysis != nil {
-			for _, derived := range buildEmailPivotTargets(*analysis) {
-				results = append(results, o.collectDerived(ctx, derived, jobID)...)
-			}
-		}
-	}
-	if target.Type == models.TargetCNPJ {
-		if report := extractCNPJReport(results); report != nil && report.Status == models.CNPJStatusFound && report.InstitutionalDomain != "" {
-			derived := models.Target{Type: models.TargetDomain, Value: report.InstitutionalDomain}
-			results = append(results, o.collectDerived(ctx, derived, jobID)...)
-		}
-	}
+	results = append(results, o.collectPivots(ctx, target, results, jobID)...)
 
 	findings := normalize(results)
 	findings = deduplicate(findings)
@@ -197,7 +203,7 @@ func (o *Orchestrator) runJob(jobID string) {
 func (o *Orchestrator) collectDerived(ctx context.Context, target models.Target, jobID string) []models.ModuleResult {
 	active := make([]Collector, 0, len(o.collectors))
 	for _, collector := range o.collectors {
-		if collector.Supports(target.Type) && isAllowedEmailPivotCollector(target.Type, collector.Name()) {
+		if collector.Supports(target.Type) && isAllowedPivotCollector(target.Type, collector.Name()) {
 			active = append(active, collector)
 		}
 	}
@@ -225,7 +231,7 @@ func (o *Orchestrator) collectDerived(ctx context.Context, target models.Target,
 	return results
 }
 
-func isAllowedEmailPivotCollector(targetType models.TargetType, name string) bool {
+func isAllowedPivotCollector(targetType models.TargetType, name string) bool {
 	switch targetType {
 	case models.TargetDomain:
 		return name == "crtsh" || name == "certspotter"
@@ -535,6 +541,7 @@ func extractEmailAnalysis(results []models.ModuleResult) *models.EmailAnalysis {
 		if analysis, ok := result.Data.(models.EmailAnalysis); ok {
 			copy := analysis
 			copy.MXHosts = append([]string(nil), analysis.MXHosts...)
+			copy.FallbackAddresses = append([]string(nil), analysis.FallbackAddresses...)
 			return &copy
 		}
 	}

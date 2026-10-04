@@ -72,7 +72,8 @@ O score é heurístico e serve para ordenar candidatos. Não é uma confirmaçã
 - Diferencia domínio inexistente, declaração explícita de `null MX` e falha temporária na resolução DNS.
 - Classifica o domínio por lista local como provedor gratuito, descartável ou corporativo/próprio.
 - Sugere pivô de username para provedores gratuitos/descartáveis e pivô de domínio para endereços corporativos.
-- Executa no máximo um nível de pivô: `UsernameCollector` para username candidato ou crt.sh/CertSpotter para domínio corporativo apto a receber email por MX ou fallback A/AAAA.
+- Executa os pivôs atuais em um nível: `UsernameCollector` para username candidato ou crt.sh/CertSpotter para domínio corporativo apto a receber email por MX ou fallback A/AAAA.
+- Insere alvos derivados em uma fila deduplicada, com profundidade e orçamento configuráveis por investigação.
 - Mantém hipóteses de username com confiança baixa e apresenta subdomínios separadamente, sem tratá-los como confirmação de identidade.
 - Exibe a análise técnica em uma aba própria e não realiza sondagem SMTP.
 - Consulta perfis públicos do Gravatar pelo hash SHA-256 oficial e mostra nome, bio, localização, empresa e contas verificadas quando disponíveis.
@@ -104,6 +105,8 @@ O XposedOrNot recebe o email completo na URL. Use essa consulta somente para ema
 - Jobs assíncronos com identificador UUID, timeout configurável e fila com limite global de concorrência.
 - Relatórios concluídos expiram da memória após um TTL configurável de 24 horas por padrão.
 - Collectors compatíveis executados concorrentemente.
+- Fila de pivôs com deduplicação global no job, profundidade máxima e orçamento de alvos derivados.
+- Contadores de pivôs agendados, concluídos e descartados disponíveis na API, interface e relatórios.
 - Polling da interface a cada 1,5 segundo, com progresso e resultados parciais.
 - Normalização, deduplicação e correlação antes do relatório final.
 - Paginação visual em lotes para evitar renderizações excessivas.
@@ -208,6 +211,8 @@ RATE_LIMIT_WINDOW_SECONDS=60
 JOB_MAX_CONCURRENT=4
 JOB_TTL_MINUTES=1440
 JOB_TIMEOUT_SECONDS=180
+PIVOT_MAX_DEPTH=2
+PIVOT_MAX_TARGETS=6
 ```
 
 | Variável | Obrigatória | Finalidade |
@@ -225,6 +230,8 @@ JOB_TIMEOUT_SECONDS=180
 | `JOB_MAX_CONCURRENT` | Não | Máximo de investigações executadas ao mesmo tempo; padrão `4` |
 | `JOB_TTL_MINUTES` | Não | Retenção em memória de relatórios concluídos; padrão `1440` (24 h) |
 | `JOB_TIMEOUT_SECONDS` | Não | Tempo máximo de execução de cada investigação; padrão `180` |
+| `PIVOT_MAX_DEPTH` | Não | Profundidade máxima dos alvos derivados; padrão `2` |
+| `PIVOT_MAX_TARGETS` | Não | Orçamento máximo de alvos derivados por investigação; padrão `6` |
 | `LISTEN_ADDR` | Não | Endereço do orquestrador; padrão `:8080` |
 
 
@@ -359,7 +366,6 @@ Os testes cobrem rate limiting, CORS, validação de contexto, geração de vari
 
 - Ampliar e atualizar periodicamente as listas de descartáveis, aliases, relays e contas funcionais.
 - Adicionar busca web autorizada e políticas de orçamento para novos pivôs.
-- Criar pivôs controlados de local-part para username e de domínio corporativo para CT, com profundidade e orçamento.
 
 ### CNPJ
 
@@ -378,7 +384,6 @@ Os testes cobrem rate limiting, CORS, validação de contexto, geração de vari
 
 ### Pipeline e dados
 
-- Sub-jobs com profundidade máxima, orçamento por investigação e deduplicação global.
 - Separação formal entre evidência observada, verificada, corroborada, derivada e contraditória.
 - Scores distintos para associação email-conta e conta-pessoa.
 - Persistência com PostgreSQL e cache/fila com Redis, ambos com TTL.

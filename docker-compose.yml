@@ -29,6 +29,8 @@ services:
       JOB_MAX_CONCURRENT: "${JOB_MAX_CONCURRENT:-4}"
       JOB_TTL_MINUTES: "${JOB_TTL_MINUTES:-1440}"
       JOB_TIMEOUT_SECONDS: "${JOB_TIMEOUT_SECONDS:-180}"
+      PIVOT_MAX_DEPTH: "${PIVOT_MAX_DEPTH:-2}"
+      PIVOT_MAX_TARGETS: "${PIVOT_MAX_TARGETS:-6}"
     depends_on:
       - scraper-service
       - searxng

@@ -44,6 +44,8 @@ func main() {
 	orchConfig.MaxConcurrentJobs = positiveIntEnv("JOB_MAX_CONCURRENT", orchConfig.MaxConcurrentJobs)
 	orchConfig.JobTTL = time.Duration(positiveIntEnv("JOB_TTL_MINUTES", int(orchConfig.JobTTL/time.Minute))) * time.Minute
 	orchConfig.JobTimeout = time.Duration(positiveIntEnv("JOB_TIMEOUT_SECONDS", int(orchConfig.JobTimeout/time.Second))) * time.Second
+	orchConfig.MaxPivotDepth = positiveIntEnv("PIVOT_MAX_DEPTH", orchConfig.MaxPivotDepth)
+	orchConfig.MaxPivotTargets = positiveIntEnv("PIVOT_MAX_TARGETS", orchConfig.MaxPivotTargets)
 	orch := orchestrator.NewWithConfig(orchConfig, crtSh, certspotter, usernameRecon, githubPeople, searxngPeople, wikidataPeople, xposedOrNot, emailAnalysis, gravatar, githubEmail, openPGP, brasilAPICNPJ)
 	apiKey := getEnv("API_KEY", "")
 	if err := validateProductionConfig(apiKey); err != nil {
@@ -215,6 +217,7 @@ func handleStatus(orch *orchestrator.Orchestrator) http.HandlerFunc {
 			"target":         job.Target,
 			"target_type":    job.TargetType,
 			"progress":       job.Progress,
+			"pivots":         job.Pivots,
 			"findings":       job.Findings,
 			"evidence":       job.Evidence,
 			"candidates":     job.Candidates,
