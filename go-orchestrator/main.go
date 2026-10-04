@@ -33,12 +33,13 @@ func main() {
 	wikidataPeople := orchestrator.NewWikidataPersonCollector()
 	xposedOrNot := orchestrator.NewXposedOrNotCollector()
 	emailAnalysis := orchestrator.NewEmailAnalysisCollector()
+	gravatar := orchestrator.NewGravatarCollector(getEnv("GRAVATAR_API_KEY", ""))
 
 	orchConfig := orchestrator.DefaultConfig()
 	orchConfig.MaxConcurrentJobs = positiveIntEnv("JOB_MAX_CONCURRENT", orchConfig.MaxConcurrentJobs)
 	orchConfig.JobTTL = time.Duration(positiveIntEnv("JOB_TTL_MINUTES", int(orchConfig.JobTTL/time.Minute))) * time.Minute
 	orchConfig.JobTimeout = time.Duration(positiveIntEnv("JOB_TIMEOUT_SECONDS", int(orchConfig.JobTimeout/time.Second))) * time.Second
-	orch := orchestrator.NewWithConfig(orchConfig, crtSh, certspotter, usernameRecon, githubPeople, searxngPeople, wikidataPeople, xposedOrNot, emailAnalysis)
+	orch := orchestrator.NewWithConfig(orchConfig, crtSh, certspotter, usernameRecon, githubPeople, searxngPeople, wikidataPeople, xposedOrNot, emailAnalysis, gravatar)
 	apiKey := getEnv("API_KEY", "")
 	if err := validateProductionConfig(apiKey); err != nil {
 		log.Fatal(err)

@@ -139,6 +139,25 @@ type EmailAnalysis struct {
 	CheckedAt         time.Time `json:"checked_at"`
 }
 
+type PublicAccount struct {
+	Service string `json:"service"`
+	Label   string `json:"label,omitempty"`
+	URL     string `json:"url"`
+}
+
+type EmailProfile struct {
+	Source      string          `json:"source"`
+	DisplayName string          `json:"display_name,omitempty"`
+	Username    string          `json:"username,omitempty"`
+	ProfileURL  string          `json:"profile_url"`
+	AvatarURL   string          `json:"avatar_url,omitempty"`
+	Bio         string          `json:"bio,omitempty"`
+	Location    string          `json:"location,omitempty"`
+	Company     string          `json:"company,omitempty"`
+	Accounts    []PublicAccount `json:"accounts,omitempty"`
+	Confidence  float64         `json:"confidence"`
+}
+
 // JobProgress permite que a interface acompanhe coletores demorados sem
 // esperar o relatório inteiro ficar pronto.
 type JobProgress struct {

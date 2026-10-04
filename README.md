@@ -72,6 +72,7 @@ O score é heurístico e serve para ordenar candidatos. Não é uma confirmaçã
 - Classifica o domínio por lista local como provedor gratuito, descartável ou corporativo/próprio.
 - Sugere pivô de username para provedores gratuitos/descartáveis e pivô de domínio para endereços corporativos.
 - Exibe a análise técnica em uma aba própria e não realiza sondagem SMTP.
+- Consulta perfis públicos do Gravatar pelo hash SHA-256 oficial e mostra nome, bio, localização, empresa e contas verificadas quando disponíveis.
 - Consulta gratuitamente `GET /v1/check-email/{email}` do XposedOrNot, sem chave de API.
 - Usa `GET /v1/breaches` para enriquecer os nomes encontrados com domínio, data do incidente, data de inclusão, classes de dados e indicadores de verificação.
 - Mantém o catálogo público em cache por seis horas para poupar a cota gratuita.
@@ -99,6 +100,7 @@ O XposedOrNot recebe o email completo na URL. Use essa consulta somente para ema
 | Fonte | Uso | Autenticação | Endpoint principal |
 | --- | --- | --- | --- |
 | GitHub REST API | Busca e enriquecimento de pessoas | Token opcional | `/search/users` e `/users/{login}` |
+| Gravatar Public API v3 | Perfil público associado ao hash SHA-256 do email | Chave opcional | `/profiles/{sha256}` |
 | Wikidata Action API | Busca de pessoas públicas e validação `Q5` | Não | `wbsearchentities` e `wbgetentities` |
 | SearXNG próprio | Busca web por nome e contexto | Não, rede interna | `/search?format=json` |
 | crt.sh | Certificate Transparency | Não | `/?q=%.dominio&output=json` |
@@ -169,6 +171,7 @@ Copie `.env.example` para `.env` e ajuste os valores:
 API_KEY=troque-por-uma-chave-longa-e-aleatoria
 APP_ENV=development
 GITHUB_TOKEN=
+GRAVATAR_API_KEY=
 CORS_ALLOW_ORIGIN=http://localhost:5500,http://127.0.0.1:5500,null
 TRUSTED_PROXY_CIDRS=
 RATE_LIMIT_REQUESTS=10
@@ -183,6 +186,7 @@ JOB_TIMEOUT_SECONDS=180
 | `API_KEY` | Em produção | Protege a API com o header `X-API-Key` |
 | `APP_ENV` | Não | Use `production` para impedir inicialização com API key fraca ou CORS aberto |
 | `GITHUB_TOKEN` | Não | Aumenta a cota da API oficial do GitHub |
+| `GRAVATAR_API_KEY` | Não | Libera mais campos públicos e uma cota ajustável na API v3 do Gravatar |
 | `SEARXNG_URL` | Não no Docker | Endereço da instância SearXNG |
 | `SCRAPER_SERVICE_URL` | Não no Docker | Endereço interno do serviço Python |
 | `CORS_ALLOW_ORIGIN` | Em produção | Lista de origens permitidas, separadas por vírgula |
@@ -313,7 +317,7 @@ Os testes cobrem rate limiting, CORS, validação de contexto, geração de vari
 
 - Ampliar e atualizar periodicamente as listas de descartáveis, aliases, relays e contas funcionais.
 - Adicionar fallback A/AAAA para domínios sem MX explícito.
-- Adicionar collectors opcionais de Gravatar, GitHub, OpenPGP e busca web autorizada.
+- Adicionar collectors opcionais de GitHub, OpenPGP e busca web autorizada.
 - Criar pivôs controlados de local-part para username e de domínio corporativo para CT, com profundidade e orçamento.
 
 ### CNPJ

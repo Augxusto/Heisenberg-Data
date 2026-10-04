@@ -257,7 +257,7 @@ async function performSearch() {
         const resultCount = job.target_type === "person"
             ? (job.candidates ? job.candidates.length : 0)
             : job.target_type === "email"
-                ? (job.breach_report ? job.breach_report.count : 0)
+                ? (job.breach_report ? job.breach_report.count : 0) + getEmailProfiles(job).length
                 : (job.findings ? job.findings.length : 0);
         setStatus("Concluído — " + resultCount + " resultado(s)", false);
 
@@ -368,7 +368,7 @@ function renderResults(job) {
     const usernameProfiles = getUsernameProfiles(job);
 
     if (job.target_type === "email") {
-        renderEmailReport(job.breach_report, job.email_analysis);
+        renderEmailReport(job.breach_report, job.email_analysis, getEmailProfiles(job));
         return;
     }
 
@@ -423,7 +423,7 @@ function renderResults(job) {
 }
 
 
-function renderEmailReport(report, analysis) {
+function renderEmailReport(report, analysis, profiles) {
 
     const safeReport = report || {
         status: "error",
@@ -446,6 +446,12 @@ function renderEmailReport(report, analysis) {
     domainPanel.setAttribute("role", "tabpanel");
     domainPanel.hidden = true;
 
+    const profilesPanel = document.createElement("section");
+    profilesPanel.className = "result-tab-panel";
+    profilesPanel.id = "email-profiles-panel";
+    profilesPanel.setAttribute("role", "tabpanel");
+    profilesPanel.hidden = true;
+
     const breachesPanel = document.createElement("section");
     breachesPanel.className = "result-tab-panel";
     breachesPanel.id = "email-breaches-panel";
@@ -454,6 +460,7 @@ function renderEmailReport(report, analysis) {
 
     const summaryTab = createResultTab("Resumo", summaryPanel, true);
     const domainTab = createResultTab("Validação e domínio", domainPanel, false);
+    const profilesTab = createResultTab("Perfis públicos (" + profiles.length + ")", profilesPanel, false);
     const breachesLabel = safeReport.status === "found"
         ? "Vazamentos (" + safeReport.count + ")"
         : "Vazamentos";
@@ -461,6 +468,7 @@ function renderEmailReport(report, analysis) {
     const tabItems = [
         { button: summaryTab, panel: summaryPanel },
         { button: domainTab, panel: domainPanel },
+        { button: profilesTab, panel: profilesPanel },
         { button: breachesTab, panel: breachesPanel }
     ];
 
@@ -479,11 +487,77 @@ function renderEmailReport(report, analysis) {
 
     renderEmailSummary(summaryPanel, safeReport);
     renderEmailDomainAnalysis(domainPanel, analysis);
+    renderEmailProfiles(profilesPanel, profiles);
     renderBreachesPanel(breachesPanel, safeReport);
     resultsContainer.appendChild(tabs);
     resultsContainer.appendChild(summaryPanel);
     resultsContainer.appendChild(domainPanel);
+    resultsContainer.appendChild(profilesPanel);
     resultsContainer.appendChild(breachesPanel);
+}
+
+
+function getEmailProfiles(job) {
+
+    return (job.raw || []).flatMap(function (module) {
+        if (!["gravatar", "github_email", "openpgp"].includes(module.source) || !Array.isArray(module.data)) {
+            return [];
+        }
+        return module.data;
+    });
+}
+
+
+function renderEmailProfiles(container, profiles) {
+
+    if (!profiles.length) {
+        const empty = document.createElement("div");
+        empty.className = "results-empty";
+        empty.textContent = "Nenhum perfil público associado foi localizado nas fontes consultadas.";
+        container.appendChild(empty);
+        return;
+    }
+
+    profiles.forEach(function (profile) {
+        const card = document.createElement("article");
+        card.className = "result-card";
+        const heading = document.createElement("div");
+        heading.className = "result-source";
+        heading.textContent = profile.display_name || profile.username || "Perfil público";
+        card.appendChild(heading);
+
+        const link = document.createElement("a");
+        link.className = "result-value";
+        link.href = profile.profile_url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = profile.profile_url;
+        card.appendChild(link);
+
+        const details = [profile.source, profile.location, profile.company].filter(Boolean);
+        if (details.length) {
+            const meta = document.createElement("div");
+            meta.className = "result-meta";
+            meta.textContent = details.join(" · ");
+            card.appendChild(meta);
+        }
+        if (profile.bio) {
+            const bio = document.createElement("p");
+            bio.className = "breach-message";
+            bio.textContent = profile.bio;
+            card.appendChild(bio);
+        }
+        (profile.accounts || []).forEach(function (account) {
+            const accountLink = document.createElement("a");
+            accountLink.className = "result-meta";
+            accountLink.href = account.url;
+            accountLink.target = "_blank";
+            accountLink.rel = "noopener noreferrer";
+            accountLink.textContent = (account.label || account.service || "Conta vinculada") + ": " + account.url;
+            card.appendChild(accountLink);
+        });
+        container.appendChild(card);
+    });
 }
 
 
