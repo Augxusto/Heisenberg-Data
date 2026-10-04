@@ -51,6 +51,9 @@ func TestResolvePeopleRewardsContextAndReportsContradictions(t *testing.T) {
 	if len(candidates[1].Contradictions) == 0 {
 		t.Fatalf("cidade divergente deveria aparecer como contradição: %#v", candidates[1])
 	}
+	if candidates[1].Evidence[0].State != models.EvidenceContradicted {
+		t.Fatalf("evidência divergente deveria ser contraditória: %#v", candidates[1].Evidence)
+	}
 }
 
 func TestDeduplicateEvidenceCanonicalizesURL(t *testing.T) {
@@ -74,5 +77,10 @@ func TestResolvePeopleKeepsCrossSourceCorroboration(t *testing.T) {
 	}
 	if candidates[0].ScoreBreakdown["corroboracao"] <= 0 {
 		t.Fatalf("corroboração não entrou no score: %#v", candidates[0])
+	}
+	for _, item := range candidates[0].Evidence {
+		if item.State != models.EvidenceCorroborated {
+			t.Fatalf("evidência deveria estar corroborada: %#v", candidates[0].Evidence)
+		}
 	}
 }

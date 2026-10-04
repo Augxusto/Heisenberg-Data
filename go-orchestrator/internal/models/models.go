@@ -2,6 +2,16 @@ package models
 
 import "time"
 
+type EvidenceState string
+
+const (
+	EvidenceObserved     EvidenceState = "observed"
+	EvidenceVerified     EvidenceState = "verified"
+	EvidenceCorroborated EvidenceState = "corroborated"
+	EvidenceDerived      EvidenceState = "derived"
+	EvidenceContradicted EvidenceState = "contradicted"
+)
+
 type TargetType string
 
 const (
@@ -61,11 +71,12 @@ type ModuleResult struct {
 
 // Finding é um dado já normalizado e deduplicado, pronto pra entrar na correlação.
 type Finding struct {
-	Type       string    `json:"type"` // ex: "email", "username", "breach", "profile_url"
-	Value      string    `json:"value"`
-	Sources    []string  `json:"sources"`    // de quais módulos esse finding veio (após dedup)
-	Confidence float64   `json:"confidence"` // score simples por enquanto, refina depois
-	FetchedAt  time.Time `json:"fetched_at"`
+	Type       string        `json:"type"` // ex: "email", "username", "breach", "profile_url"
+	Value      string        `json:"value"`
+	Sources    []string      `json:"sources"`    // de quais módulos esse finding veio (após dedup)
+	Confidence float64       `json:"confidence"` // score simples por enquanto, refina depois
+	State      EvidenceState `json:"state"`
+	FetchedAt  time.Time     `json:"fetched_at"`
 }
 
 // Evidence é uma ocorrência pública coletada. O score final é calculado pelo
@@ -78,6 +89,7 @@ type Evidence struct {
 	MatchedName string            `json:"matched_name,omitempty"`
 	Signals     map[string]string `json:"signals,omitempty"`
 	Reliability float64           `json:"reliability"`
+	State       EvidenceState     `json:"state"`
 	ObservedAt  time.Time         `json:"observed_at"`
 }
 

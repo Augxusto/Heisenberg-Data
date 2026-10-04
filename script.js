@@ -1150,13 +1150,25 @@ function appendFindingCard(finding) {
 
         const meta = document.createElement("div");
         meta.className = "result-meta";
-        meta.textContent = "tipo: " + finding.type + " · confiança: " + finding.confidence;
+        meta.textContent = "tipo: " + finding.type + " · estado: " + evidenceStateLabel(finding.state) + " · confiança: " + finding.confidence;
 
         card.appendChild(source);
         card.appendChild(value);
         card.appendChild(meta);
 
         resultsContainer.appendChild(card);
+}
+
+
+function evidenceStateLabel(state) {
+
+    return {
+        observed: "observada",
+        verified: "verificada",
+        corroborated: "corroborada",
+        derived: "derivada",
+        contradicted: "contraditória"
+    }[state] || "não classificada";
 }
 
 
@@ -1258,7 +1270,7 @@ function renderPersonCandidates(candidates, allowExpansion) {
 
             const source = document.createElement("div");
             source.className = "result-meta";
-            source.textContent = "fonte: " + evidence.source;
+            source.textContent = "fonte: " + evidence.source + " · estado: " + evidenceStateLabel(evidence.state);
             item.appendChild(source);
             card.appendChild(item);
         });

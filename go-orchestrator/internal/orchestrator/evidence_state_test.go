@@ -1,0 +1,44 @@
+package orchestrator
+
+import (
+	"testing"
+
+	"github.com/ovrride/osint-orchestrator/internal/models"
+)
+
+func TestDeduplicateClassifiesFindingStates(t *testing.T) {
+	findings := deduplicate([]models.Finding{
+		{Type: "username_candidate", Value: "person", Sources: []string{"email_analysis"}, Confidence: .25},
+		{Type: "legal_name", Value: "Example SA", Sources: []string{"brasilapi_cnpj"}, Confidence: 1},
+		{Type: "subdomain", Value: "portal.example.com", Sources: []string{"crtsh"}, Confidence: .8},
+		{Type: "subdomain", Value: "portal.example.com", Sources: []string{"certspotter"}, Confidence: 1},
+		{Type: "raw", Value: "https://example.com", Sources: []string{"web"}, Confidence: .5},
+	})
+
+	states := make(map[string]models.EvidenceState)
+	for _, finding := range findings {
+		states[finding.Type+":"+finding.Value] = finding.State
+	}
+	if states["username_candidate:person"] != models.EvidenceDerived {
+		t.Fatalf("username = %q", states["username_candidate:person"])
+	}
+	if states["legal_name:Example SA"] != models.EvidenceVerified {
+		t.Fatalf("razão social = %q", states["legal_name:Example SA"])
+	}
+	if states["subdomain:portal.example.com"] != models.EvidenceCorroborated {
+		t.Fatalf("subdomínio = %q", states["subdomain:portal.example.com"])
+	}
+	if states["raw:https://example.com"] != models.EvidenceObserved {
+		t.Fatalf("observação = %q", states["raw:https://example.com"])
+	}
+}
+
+func TestCorroboratedFindingKeepsHighestConfidenceAndUniqueSources(t *testing.T) {
+	findings := deduplicate([]models.Finding{
+		{Type: "profile_url", Value: "https://example.com/p", Sources: []string{"source-a"}, Confidence: .6},
+		{Type: "profile_url", Value: "https://example.com/p", Sources: []string{"source-a", "source-b"}, Confidence: .9},
+	})
+	if len(findings) != 1 || findings[0].Confidence != .9 || len(findings[0].Sources) != 2 || findings[0].State != models.EvidenceCorroborated {
+		t.Fatalf("achado mesclado = %+v", findings)
+	}
+}

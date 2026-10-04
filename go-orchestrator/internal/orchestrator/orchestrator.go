@@ -572,7 +572,10 @@ func deduplicate(findings []models.Finding) []models.Finding {
 	for _, f := range findings {
 		key := f.Type + ":" + f.Value
 		if existing, ok := seen[key]; ok {
-			existing.Sources = append(existing.Sources, f.Sources...)
+			existing.Sources = uniqueStrings(append(existing.Sources, f.Sources...))
+			if f.Confidence > existing.Confidence {
+				existing.Confidence = f.Confidence
+			}
 			continue
 		}
 		fCopy := f
@@ -582,9 +585,30 @@ func deduplicate(findings []models.Finding) []models.Finding {
 
 	out := make([]models.Finding, 0, len(order))
 	for _, key := range order {
-		out = append(out, *seen[key])
+		finding := *seen[key]
+		finding.Sources = uniqueStrings(finding.Sources)
+		finding.State = classifyFindingState(finding)
+		out = append(out, finding)
 	}
 	return out
+}
+
+func classifyFindingState(finding models.Finding) models.EvidenceState {
+	if finding.Type == "username_candidate" {
+		return models.EvidenceDerived
+	}
+	if len(finding.Sources) > 1 {
+		return models.EvidenceCorroborated
+	}
+	switch finding.Type {
+	case "email_domain", "legal_name", "trade_name":
+		return models.EvidenceVerified
+	case "profile_url":
+		if finding.Confidence >= 0.9 {
+			return models.EvidenceVerified
+		}
+	}
+	return models.EvidenceObserved
 }
 
 func correlate(findings []models.Finding) []models.Finding {

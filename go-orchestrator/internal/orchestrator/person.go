@@ -335,6 +335,9 @@ func deduplicateEvidence(input []models.Evidence) []models.Evidence {
 	seen := make(map[string]bool)
 	out := make([]models.Evidence, 0, len(input))
 	for _, evidence := range input {
+		if evidence.State == "" {
+			evidence.State = models.EvidenceObserved
+		}
 		canonical := canonicalEvidenceURL(evidence.URL)
 		key := evidence.Source + ":" + canonical
 		if canonical == "" {
@@ -406,8 +409,12 @@ func scoreCandidate(target models.PersonTarget, candidate *models.PersonCandidat
 	contradictions := make([]string, 0)
 	bestName := 0.0
 	sources := make(map[string]bool)
-	for _, item := range candidate.Evidence {
+	for index := range candidate.Evidence {
+		item := &candidate.Evidence[index]
 		sources[item.Source] = true
+		if item.State == "" {
+			item.State = models.EvidenceObserved
+		}
 		if similarity := nameSimilarity(target.FullName, item.MatchedName); similarity > bestName {
 			bestName = similarity
 		}
@@ -421,6 +428,7 @@ func scoreCandidate(target models.PersonTarget, candidate *models.PersonCandidat
 		for _, username := range target.Usernames {
 			if signalMatches(username, item.Signals["username"]) {
 				breakdown["username"] = 30
+				item.State = models.EvidenceVerified
 			}
 		}
 		for _, domain := range target.Domains {
@@ -431,16 +439,23 @@ func scoreCandidate(target models.PersonTarget, candidate *models.PersonCandidat
 		for _, knownURL := range target.KnownURLs {
 			if canonicalEvidenceURL(knownURL) == canonicalEvidenceURL(item.URL) {
 				breakdown["url_conhecida"] = 30
+				item.State = models.EvidenceVerified
 			}
 		}
 		if target.City != "" && item.Signals["city"] != "" && !signalContains(target.City, item.Signals["city"]) {
 			breakdown["contradicoes"] -= 30
 			contradictions = append(contradictions, "cidade divergente: "+item.Signals["city"])
+			item.State = models.EvidenceContradicted
 		}
 	}
 	breakdown["similaridade_nome"] = 30 * bestName
 	if len(sources) > 1 {
 		breakdown["corroboracao"] = minFloat(20, float64(len(sources)-1)*10)
+		for index := range candidate.Evidence {
+			if candidate.Evidence[index].State != models.EvidenceContradicted {
+				candidate.Evidence[index].State = models.EvidenceCorroborated
+			}
+		}
 	}
 	total := 0.0
 	for _, value := range breakdown {

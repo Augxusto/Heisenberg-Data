@@ -68,13 +68,14 @@ type Summary struct {
 }
 
 type Finding struct {
-	Type              string    `json:"type"`
-	Value             string    `json:"value"`
-	Sources           []string  `json:"sources"`
-	Confidence        float64   `json:"confidence"`
-	ConfidenceLabel   string    `json:"confidence_label"`
-	ConfidenceWarning string    `json:"confidence_warning,omitempty"`
-	ObservedAt        time.Time `json:"observed_at"`
+	Type              string               `json:"type"`
+	Value             string               `json:"value"`
+	Sources           []string             `json:"sources"`
+	Confidence        float64              `json:"confidence"`
+	State             models.EvidenceState `json:"state"`
+	ConfidenceLabel   string               `json:"confidence_label"`
+	ConfidenceWarning string               `json:"confidence_warning,omitempty"`
+	ObservedAt        time.Time            `json:"observed_at"`
 }
 
 type Module struct {
@@ -142,7 +143,7 @@ func reportFindings(findings []models.Finding) []Finding {
 		reported = append(reported, Finding{
 			Type: finding.Type, Value: finding.Value, Sources: append([]string(nil), finding.Sources...),
 			Confidence: finding.Confidence, ConfidenceLabel: label,
-			ConfidenceWarning: warning, ObservedAt: finding.FetchedAt,
+			State: finding.State, ConfidenceWarning: warning, ObservedAt: finding.FetchedAt,
 		})
 	}
 	return reported

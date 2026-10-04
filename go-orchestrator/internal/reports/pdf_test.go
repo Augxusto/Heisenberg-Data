@@ -52,17 +52,17 @@ func sampleDocument() Document {
 			Breaches: []models.EmailBreach{{Name: "ExampleIncident", Title: "Incidente de exemplo", BreachDate: "2024-05-10"}},
 		},
 		Findings: []Finding{
-			{Type: "username_candidate", Value: "analista", Sources: []string{"email_analysis"}, Confidence: .25, ConfidenceLabel: "baixa", ConfidenceWarning: "Username derivado do email; não confirma titularidade.", ObservedAt: now},
-			{Type: "profile_url", Value: "https://github.com/example", Sources: []string{"github_email"}, Confidence: .92, ConfidenceLabel: "muito alta", ObservedAt: now},
-			{Type: "subdomain", Value: "portal.example.com", Sources: []string{"certspotter", "crtsh"}, Confidence: .76, ConfidenceLabel: "alta", ConfidenceWarning: "Infraestrutura pública não identifica uma pessoa.", ObservedAt: now},
+			{Type: "username_candidate", Value: "analista", Sources: []string{"email_analysis"}, Confidence: .25, ConfidenceLabel: "baixa", State: models.EvidenceDerived, ConfidenceWarning: "Username derivado do email; não confirma titularidade.", ObservedAt: now},
+			{Type: "profile_url", Value: "https://github.com/example", Sources: []string{"github_email"}, Confidence: .92, ConfidenceLabel: "muito alta", State: models.EvidenceVerified, ObservedAt: now},
+			{Type: "subdomain", Value: "portal.example.com", Sources: []string{"certspotter", "crtsh"}, Confidence: .76, ConfidenceLabel: "alta", State: models.EvidenceCorroborated, ConfidenceWarning: "Infraestrutura pública não identifica uma pessoa.", ObservedAt: now},
 		},
 		Candidates: []models.PersonCandidate{{
 			ID: "candidate-1", DisplayName: "Pessoa de Exemplo", Score: .88,
 			Contradictions: []string{"localização ainda não corroborada"},
 		}},
 		Evidence: []models.Evidence{
-			{Source: "github_email", URL: "https://github.com/example", Title: "Perfil público", Snippet: "Email público correspondente no perfil.", Reliability: .95, ObservedAt: now},
-			{Source: "openpgp", URL: "https://keys.openpgp.org/", Title: "Identidade OpenPGP", Reliability: .8, ObservedAt: now},
+			{Source: "github_email", URL: "https://github.com/example", Title: "Perfil público", Snippet: "Email público correspondente no perfil.", Reliability: .95, State: models.EvidenceVerified, ObservedAt: now},
+			{Source: "openpgp", URL: "https://keys.openpgp.org/", Title: "Identidade OpenPGP", Reliability: .8, State: models.EvidenceObserved, ObservedAt: now},
 		},
 		Modules: []Module{
 			{Source: "github_email", URL: "https://api.github.com/", FetchedAt: now, Status: "success"},

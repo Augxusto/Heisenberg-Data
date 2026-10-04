@@ -109,6 +109,8 @@ O XposedOrNot recebe o email completo na URL. Use essa consulta somente para ema
 - Contadores de pivôs agendados, concluídos e descartados disponíveis na API, interface e relatórios.
 - Polling da interface a cada 1,5 segundo, com progresso e resultados parciais.
 - Normalização, deduplicação e correlação antes do relatório final.
+- Classificação formal de cada sinal como observado, verificado, corroborado, derivado ou contraditório.
+- Mantém o estado da evidência separado do score numérico de confiança.
 - Paginação visual em lotes para evitar renderizações excessivas.
 - Layout responsivo e acessível, com abas e estados de resultado.
 - API key opcional para proteger a instalação e rate limit por IP apenas na criação de investigações.
@@ -384,7 +386,6 @@ Os testes cobrem rate limiting, CORS, validação de contexto, geração de vari
 
 ### Pipeline e dados
 
-- Separação formal entre evidência observada, verificada, corroborada, derivada e contraditória.
 - Scores distintos para associação email-conta e conta-pessoa.
 - Persistência com PostgreSQL e cache/fila com Redis, ambos com TTL.
 - Criptografia de campos sensíveis e HMAC para deduplicação interna de emails.

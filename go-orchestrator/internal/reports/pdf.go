@@ -178,7 +178,7 @@ func (r *pdfRenderer) findings() {
 		r.pdf.MultiCell(0, lineHeight, r.t(finding.Value), "", "L", false)
 		r.pdf.SetTextColor(72, 88, 103)
 		r.pdf.SetFont("Helvetica", "", 8)
-		meta := fmt.Sprintf("%s | confiança %s (%.0f%%) | fontes: %s", finding.Type, finding.ConfidenceLabel, finding.Confidence*100, strings.Join(finding.Sources, ", "))
+		meta := fmt.Sprintf("%s | estado %s | confiança %s (%.0f%%) | fontes: %s", finding.Type, finding.State, finding.ConfidenceLabel, finding.Confidence*100, strings.Join(finding.Sources, ", "))
 		r.pdf.MultiCell(0, 4, r.t(meta), "", "L", false)
 		if finding.ConfidenceWarning != "" {
 			r.inlineWarning(finding.ConfidenceWarning)
@@ -221,7 +221,7 @@ func (r *pdfRenderer) evidence() {
 		r.pdf.MultiCell(0, lineHeight, r.t(title), "", "L", false)
 		r.pdf.SetTextColor(72, 88, 103)
 		r.pdf.SetFont("Helvetica", "", 8)
-		r.pdf.MultiCell(0, 4, r.t(fmt.Sprintf("%s | confiabilidade %.0f%%", evidence.Source, evidence.Reliability*100)), "", "L", false)
+		r.pdf.MultiCell(0, 4, r.t(fmt.Sprintf("%s | estado %s | confiabilidade %.0f%%", evidence.Source, evidence.State, evidence.Reliability*100)), "", "L", false)
 		if evidence.Snippet != "" {
 			r.pdf.MultiCell(0, 4, r.t(evidence.Snippet), "", "L", false)
 		}
