@@ -11,6 +11,7 @@ import (
 	"github.com/ovrride/osint-orchestrator/internal/middleware"
 	"github.com/ovrride/osint-orchestrator/internal/models"
 	"github.com/ovrride/osint-orchestrator/internal/orchestrator"
+	"github.com/ovrride/osint-orchestrator/internal/reports"
 )
 
 func TestPollingDoesNotConsumeInvestigationRateLimit(t *testing.T) {
@@ -150,5 +151,39 @@ func TestProductionRequiresSecureAPIKeyAndExplicitCORS(t *testing.T) {
 	t.Setenv("CORS_ALLOW_ORIGIN", "https://app.example.com")
 	if err := validateProductionConfig("uma-chave-segura-com-32-caracteres"); err != nil {
 		t.Fatalf("configuração segura foi rejeitada: %v", err)
+	}
+}
+
+func TestJSONExportReturnsVersionedTechnicalReport(t *testing.T) {
+	orch := orchestrator.New()
+	job := orch.StartJob(models.Target{Type: models.TargetUsername, Value: "@test-user"})
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		current, ok := orch.GetJob(job.ID)
+		if ok && (current.Status == models.StatusDone || current.Status == models.StatusFailed) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("investigação não foi finalizada")
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	handler := newMux(orch, middleware.NewRateLimiter(2, time.Minute))
+	req := httptest.NewRequest(http.MethodGet, "/investigate/"+job.ID+"/export/json?view=technical", nil)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, req)
+	if response.Code != http.StatusOK {
+		t.Fatalf("exportação retornou %d: %s", response.Code, response.Body.String())
+	}
+	if disposition := response.Header().Get("Content-Disposition"); !strings.Contains(disposition, ".json") {
+		t.Fatalf("Content-Disposition = %q", disposition)
+	}
+	var document reports.Document
+	if err := json.NewDecoder(response.Body).Decode(&document); err != nil {
+		t.Fatal(err)
+	}
+	if document.SchemaVersion != "1.0" || document.View != reports.ViewTechnical || document.Investigation.ID != job.ID {
+		t.Fatalf("relatório inesperado: %+v", document)
 	}
 }

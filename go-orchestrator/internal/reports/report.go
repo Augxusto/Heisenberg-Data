@@ -1,0 +1,299 @@
+package reports
+
+import (
+	"fmt"
+	"net/url"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/ovrride/osint-orchestrator/internal/models"
+)
+
+type View string
+
+const (
+	ViewSummary   View = "summary"
+	ViewTechnical View = "technical"
+)
+
+func ParseView(value string) (View, error) {
+	switch View(strings.ToLower(strings.TrimSpace(value))) {
+	case "", ViewSummary:
+		return ViewSummary, nil
+	case ViewTechnical:
+		return ViewTechnical, nil
+	default:
+		return "", fmt.Errorf("view deve ser summary ou technical")
+	}
+}
+
+type Document struct {
+	SchemaVersion string                    `json:"schema_version"`
+	View          View                      `json:"view"`
+	Title         string                    `json:"title"`
+	GeneratedAt   time.Time                 `json:"generated_at"`
+	Investigation Investigation             `json:"investigation"`
+	Summary       Summary                   `json:"summary"`
+	Findings      []Finding                 `json:"findings,omitempty"`
+	Evidence      []models.Evidence         `json:"evidence,omitempty"`
+	Candidates    []models.PersonCandidate  `json:"candidates,omitempty"`
+	Modules       []Module                  `json:"modules,omitempty"`
+	Timeline      []TimelineEvent           `json:"timeline"`
+	Sources       []Source                  `json:"sources,omitempty"`
+	Warnings      []string                  `json:"warnings"`
+	EmailAnalysis *models.EmailAnalysis     `json:"email_analysis,omitempty"`
+	BreachReport  *models.EmailBreachReport `json:"breach_report,omitempty"`
+	CNPJReport    *models.CNPJReport        `json:"cnpj_report,omitempty"`
+}
+
+type Investigation struct {
+	ID         string            `json:"id"`
+	Target     string            `json:"target"`
+	TargetType models.TargetType `json:"target_type"`
+	Status     models.JobStatus  `json:"status"`
+	CreatedAt  time.Time         `json:"created_at"`
+	UpdatedAt  time.Time         `json:"updated_at"`
+	Error      string            `json:"error,omitempty"`
+}
+
+type Summary struct {
+	FindingCount   int `json:"finding_count"`
+	EvidenceCount  int `json:"evidence_count"`
+	CandidateCount int `json:"candidate_count"`
+	SourceCount    int `json:"source_count"`
+	ErrorCount     int `json:"error_count"`
+	BreachCount    int `json:"breach_count"`
+}
+
+type Finding struct {
+	Type              string    `json:"type"`
+	Value             string    `json:"value"`
+	Sources           []string  `json:"sources"`
+	Confidence        float64   `json:"confidence"`
+	ConfidenceLabel   string    `json:"confidence_label"`
+	ConfidenceWarning string    `json:"confidence_warning,omitempty"`
+	ObservedAt        time.Time `json:"observed_at"`
+}
+
+type Module struct {
+	Source    string    `json:"source"`
+	URL       string    `json:"url,omitempty"`
+	FetchedAt time.Time `json:"fetched_at"`
+	Status    string    `json:"status"`
+	Error     string    `json:"error,omitempty"`
+}
+
+type TimelineEvent struct {
+	At          time.Time `json:"at"`
+	Kind        string    `json:"kind"`
+	Description string    `json:"description"`
+	Source      string    `json:"source,omitempty"`
+}
+
+type Source struct {
+	Name string `json:"name"`
+	URL  string `json:"url"`
+}
+
+func Build(job *models.Job, view View, generatedAt time.Time) Document {
+	document := Document{
+		SchemaVersion: "1.0",
+		View:          view,
+		Title:         "Relatório de investigação",
+		GeneratedAt:   generatedAt.UTC(),
+		Investigation: Investigation{
+			ID: job.ID, Target: job.Target, TargetType: job.TargetType, Status: job.Status,
+			CreatedAt: job.CreatedAt, UpdatedAt: job.UpdatedAt, Error: job.Error,
+		},
+		EmailAnalysis: cloneEmailAnalysis(job.EmailAnalysis),
+		BreachReport:  cloneBreachReport(job.BreachReport),
+		CNPJReport:    cloneCNPJReport(job.CNPJReport),
+		Warnings:      reportWarnings(job),
+	}
+
+	document.Findings = reportFindings(job.Findings)
+	if view == ViewSummary && len(document.Findings) > 10 {
+		document.Findings = document.Findings[:10]
+	}
+	if view == ViewTechnical {
+		document.Evidence = append([]models.Evidence(nil), job.Evidence...)
+		document.Candidates = append([]models.PersonCandidate(nil), job.Candidates...)
+		document.Modules = reportModules(job.Raw)
+	}
+	document.Timeline = reportTimeline(job, view)
+	document.Sources = reportSources(job)
+	document.Summary = Summary{
+		FindingCount: len(job.Findings), EvidenceCount: len(job.Evidence), CandidateCount: len(job.Candidates),
+		SourceCount: len(document.Sources), ErrorCount: countModuleErrors(job.Raw),
+	}
+	if job.BreachReport != nil {
+		document.Summary.BreachCount = job.BreachReport.Count
+	}
+	return document
+}
+
+func reportFindings(findings []models.Finding) []Finding {
+	reported := make([]Finding, 0, len(findings))
+	for _, finding := range findings {
+		label, warning := explainConfidence(finding.Type, finding.Confidence)
+		reported = append(reported, Finding{
+			Type: finding.Type, Value: finding.Value, Sources: append([]string(nil), finding.Sources...),
+			Confidence: finding.Confidence, ConfidenceLabel: label,
+			ConfidenceWarning: warning, ObservedAt: finding.FetchedAt,
+		})
+	}
+	return reported
+}
+
+func explainConfidence(findingType string, confidence float64) (string, string) {
+	label := "baixa"
+	if confidence >= 0.9 {
+		label = "muito alta"
+	} else if confidence >= 0.75 {
+		label = "alta"
+	} else if confidence >= 0.5 {
+		label = "média"
+	}
+	switch findingType {
+	case "username_candidate":
+		return "baixa", "Username derivado do email; não confirma que a conta pertença ao titular."
+	case "subdomain":
+		return label, "O subdomínio representa infraestrutura pública e não identifica uma pessoa."
+	case "profile_url":
+		if confidence < 0.9 {
+			return label, "A associação ao perfil depende de corroboração por outra fonte."
+		}
+	}
+	return label, ""
+}
+
+func reportModules(results []models.ModuleResult) []Module {
+	modules := make([]Module, 0, len(results))
+	for _, result := range results {
+		status := "success"
+		if result.Error != "" {
+			status = "error"
+		}
+		modules = append(modules, Module{
+			Source: result.Source, URL: safeSourceURL(result.URL), FetchedAt: result.FetchedAt,
+			Status: status, Error: result.Error,
+		})
+	}
+	return modules
+}
+
+func reportTimeline(job *models.Job, view View) []TimelineEvent {
+	timeline := []TimelineEvent{{At: job.CreatedAt, Kind: "created", Description: "Investigação criada."}}
+	if view == ViewTechnical {
+		for _, result := range job.Raw {
+			description := "Fonte consultada com sucesso."
+			if result.Error != "" {
+				description = "Fonte consultada com erro: " + result.Error
+			}
+			timeline = append(timeline, TimelineEvent{At: result.FetchedAt, Kind: "source", Description: description, Source: result.Source})
+		}
+	}
+	timeline = append(timeline, TimelineEvent{At: job.UpdatedAt, Kind: "completed", Description: "Investigação finalizada com status " + string(job.Status) + "."})
+	sort.SliceStable(timeline, func(i, j int) bool { return timeline[i].At.Before(timeline[j].At) })
+	return timeline
+}
+
+func reportSources(job *models.Job) []Source {
+	seen := make(map[string]struct{})
+	var sources []Source
+	add := func(name, rawURL string) {
+		safe := safeSourceURL(rawURL)
+		if safe == "" {
+			return
+		}
+		key := name + "\x00" + safe
+		if _, exists := seen[key]; exists {
+			return
+		}
+		seen[key] = struct{}{}
+		sources = append(sources, Source{Name: name, URL: safe})
+	}
+	for _, result := range job.Raw {
+		add(result.Source, result.URL)
+	}
+	for _, finding := range job.Findings {
+		if finding.Type != "profile_url" {
+			continue
+		}
+		name := "perfil público"
+		if len(finding.Sources) > 0 {
+			name = strings.Join(finding.Sources, ", ")
+		}
+		add(name, finding.Value)
+	}
+	for _, evidence := range job.Evidence {
+		add(evidence.Source, evidence.URL)
+	}
+	sort.SliceStable(sources, func(i, j int) bool {
+		if sources[i].Name == sources[j].Name {
+			return sources[i].URL < sources[j].URL
+		}
+		return sources[i].Name < sources[j].Name
+	})
+	return sources
+}
+
+func safeSourceURL(raw string) string {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+		return ""
+	}
+	return parsed.String()
+}
+
+func reportWarnings(job *models.Job) []string {
+	warnings := []string{
+		"O relatório reúne dados públicos e sinais heurísticos; não constitui confirmação automática de identidade.",
+		"Ausência de resultado não prova inexistência, e fontes externas podem estar incompletas ou indisponíveis.",
+	}
+	if job.TargetType == models.TargetEmail {
+		warnings = append(warnings, "Resultados de vazamentos indicam exposição histórica conhecida, não reputação nem comprometimento atual.")
+	}
+	if job.TargetType == models.TargetCNPJ {
+		warnings = append(warnings, "Dados cadastrais empresariais refletem a fonte e a data da consulta; confirme decisões em canal oficial.")
+	}
+	return warnings
+}
+
+func countModuleErrors(results []models.ModuleResult) int {
+	count := 0
+	for _, result := range results {
+		if result.Error != "" {
+			count++
+		}
+	}
+	return count
+}
+
+func cloneEmailAnalysis(value *models.EmailAnalysis) *models.EmailAnalysis {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	copy.MXHosts = append([]string(nil), value.MXHosts...)
+	return &copy
+}
+
+func cloneBreachReport(value *models.EmailBreachReport) *models.EmailBreachReport {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	copy.Breaches = append([]models.EmailBreach(nil), value.Breaches...)
+	return &copy
+}
+
+func cloneCNPJReport(value *models.CNPJReport) *models.CNPJReport {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	copy.SecondaryActivities = append([]models.CNPJActivity(nil), value.SecondaryActivities...)
+	return &copy
+}

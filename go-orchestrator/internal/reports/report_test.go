@@ -1,0 +1,62 @@
+package reports
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ovrride/osint-orchestrator/internal/models"
+)
+
+func TestBuildTechnicalReportIncludesProvenanceWithoutRawPayloads(t *testing.T) {
+	now := time.Date(2026, 10, 4, 12, 0, 0, 0, time.UTC)
+	job := &models.Job{
+		ID: "job-1", Target: "person@example.com", TargetType: models.TargetEmail,
+		Status: models.StatusDone, CreatedAt: now.Add(-time.Minute), UpdatedAt: now,
+		Findings: []models.Finding{{
+			Type: "username_candidate", Value: "person", Sources: []string{"email_analysis"},
+			Confidence: 0.25, FetchedAt: now.Add(-30 * time.Second),
+		}},
+		Raw: []models.ModuleResult{{
+			Source: "gravatar", URL: "https://api.gravatar.com/v3/profiles/hash",
+			Data: map[string]string{"must_not": "appear"}, FetchedAt: now.Add(-20 * time.Second),
+		}},
+	}
+
+	document := Build(job, ViewTechnical, now)
+	if len(document.Modules) != 1 || document.Modules[0].Source != "gravatar" {
+		t.Fatalf("módulos = %+v", document.Modules)
+	}
+	if len(document.Timeline) != 3 || len(document.Sources) != 1 {
+		t.Fatalf("timeline/fontes inesperadas: %+v / %+v", document.Timeline, document.Sources)
+	}
+	if document.Findings[0].ConfidenceLabel != "baixa" || document.Findings[0].ConfidenceWarning == "" {
+		t.Fatalf("confiança = %+v", document.Findings[0])
+	}
+	encoded, err := json.Marshal(document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(encoded), "must_not") {
+		t.Fatal("payload bruto do coletor apareceu no relatório")
+	}
+}
+
+func TestBuildSummaryLimitsFindingsAndOmitsTechnicalDetails(t *testing.T) {
+	job := &models.Job{ID: "job-1", Status: models.StatusDone}
+	for index := range 15 {
+		job.Findings = append(job.Findings, models.Finding{Type: "test", Value: string(rune('a' + index))})
+	}
+	job.Raw = []models.ModuleResult{{Source: "source", Error: "failed"}}
+	document := Build(job, ViewSummary, time.Now())
+	if len(document.Findings) != 10 || document.Modules != nil || document.Summary.FindingCount != 15 || document.Summary.ErrorCount != 1 {
+		t.Fatalf("resumo inesperado: %+v", document)
+	}
+}
+
+func TestParseViewRejectsUnknownValue(t *testing.T) {
+	if _, err := ParseView("full"); err == nil {
+		t.Fatal("view desconhecida deveria falhar")
+	}
+}
