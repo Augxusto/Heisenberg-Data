@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/favicon.svg" alt="Logo do Heisenberg Data" width="128">
+</p>
+
 # Heisenberg Data
 
 Heisenberg Data é uma plataforma pessoal de OSINT para consultar fontes públicas, preservar a origem de cada evidência e apresentar possíveis correspondências sem tratá-las como prova automática de identidade.
