@@ -103,6 +103,9 @@ func (c *BrasilAPICNPJCollector) Collect(ctx context.Context, target models.Targ
 	report.LegalNature = strings.TrimSpace(payload.LegalNature)
 	report.CompanySize = strings.TrimSpace(payload.CompanySize)
 	report.ShareCapital = payload.ShareCapital
+	if email, normalizeErr := normalizeEmail(payload.Email); normalizeErr == nil && email.DomainType == emailDomainCorporate {
+		report.InstitutionalDomain = email.Domain
+	}
 	report.PrimaryActivity = models.CNPJActivity{Code: payload.PrimaryActivityCode, Description: strings.TrimSpace(payload.PrimaryActivityDescription)}
 	for _, activity := range payload.SecondaryActivities {
 		report.SecondaryActivities = append(report.SecondaryActivities, models.CNPJActivity{
@@ -131,6 +134,7 @@ type brasilAPICNPJResponse struct {
 	LegalNature                string  `json:"natureza_juridica"`
 	CompanySize                string  `json:"porte"`
 	ShareCapital               float64 `json:"capital_social"`
+	Email                      string  `json:"email"`
 	PrimaryActivityCode        int     `json:"cnae_fiscal"`
 	PrimaryActivityDescription string  `json:"cnae_fiscal_descricao"`
 	StreetType                 string  `json:"descricao_tipo_de_logradouro"`

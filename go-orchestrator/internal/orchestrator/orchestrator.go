@@ -160,6 +160,12 @@ func (o *Orchestrator) runJob(jobID string) {
 			}
 		}
 	}
+	if target.Type == models.TargetCNPJ {
+		if report := extractCNPJReport(results); report != nil && report.Status == models.CNPJStatusFound && report.InstitutionalDomain != "" {
+			derived := models.Target{Type: models.TargetDomain, Value: report.InstitutionalDomain}
+			results = append(results, o.collectDerived(ctx, derived, jobID)...)
+		}
+	}
 
 	findings := normalize(results)
 	findings = deduplicate(findings)

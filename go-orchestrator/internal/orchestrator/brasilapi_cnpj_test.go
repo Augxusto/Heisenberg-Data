@@ -23,7 +23,7 @@ func TestBrasilAPICNPJCollectorMapsPublicBusinessData(t *testing.T) {
 			"porte":"DEMAIS","capital_social":1000,"cnae_fiscal":9430800,
 			"cnae_fiscal_descricao":"Atividades de associações","descricao_tipo_de_logradouro":"AVENIDA",
 			"logradouro":"PAULISTA","numero":"37","bairro":"BELA VISTA","municipio":"SAO PAULO",
-			"uf":"SP","cep":"01311902","email":"should-not-be-stored@example.com",
+			"uf":"SP","cep":"01311902","email":"public-contact@example.com",
 			"qsa":[{"nome_socio":"Should Not Be Stored","cnpj_cpf_do_socio":"***000000**"}],
 			"cnaes_secundarios":[{"codigo":6204000,"descricao":"Consultoria em tecnologia"}]
 		}`)
@@ -44,6 +44,9 @@ func TestBrasilAPICNPJCollectorMapsPublicBusinessData(t *testing.T) {
 	if report.LegalName != "OPEN KNOWLEDGE BRASIL" || report.Address.City != "SAO PAULO" || len(report.SecondaryActivities) != 1 {
 		t.Fatalf("relatório inesperado: %+v", report)
 	}
+	if report.InstitutionalDomain != "example.com" {
+		t.Fatalf("domínio institucional = %q", report.InstitutionalDomain)
+	}
 }
 
 func TestBrasilAPICNPJCollectorTreatsNotFoundAsValidEmptyReport(t *testing.T) {
@@ -56,5 +59,20 @@ func TestBrasilAPICNPJCollectorTreatsNotFoundAsValidEmptyReport(t *testing.T) {
 	report, ok := result.Data.(models.CNPJReport)
 	if result.Error != "" || !ok || report.Status != models.CNPJStatusNotFound {
 		t.Fatalf("resultado inesperado: %#v", result)
+	}
+}
+
+func TestBrasilAPICNPJCollectorDoesNotDeriveFreeEmailProvider(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"cnpj":"19131243000197","razao_social":"Example","email":"company@gmail.com"}`)
+	}))
+	defer server.Close()
+	collector := NewBrasilAPICNPJCollector()
+	collector.baseURL = server.URL
+	collector.client = server.Client()
+	result := collector.Collect(context.Background(), models.Target{Type: models.TargetCNPJ, Value: "19131243000197"})
+	report := result.Data.(models.CNPJReport)
+	if report.InstitutionalDomain != "" {
+		t.Fatalf("provedor gratuito virou domínio institucional: %q", report.InstitutionalDomain)
 	}
 }

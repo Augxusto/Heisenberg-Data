@@ -96,6 +96,7 @@ O XposedOrNot recebe o email completo na URL. Use essa consulta somente para ema
 - Consulta o endpoint gratuito de CNPJ da BrasilAPI somente depois da validação local.
 - Exibe razão social, nome fantasia, situação cadastral, matriz/filial, porte, natureza jurídica, capital social, endereço e CNAEs.
 - Descarta emails, telefones e identificadores pessoais de sócios retornados pela fonte.
+- Quando o contato público usa domínio corporativo, conserva somente o domínio e faz um pivô único em crt.sh/CertSpotter; provedores gratuitos e descartáveis são ignorados.
 
 ### Orquestração e interface
 

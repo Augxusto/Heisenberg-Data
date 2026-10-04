@@ -198,6 +198,7 @@ type CNPJReport struct {
 	BranchType          string           `json:"branch_type,omitempty"`
 	LegalNature         string           `json:"legal_nature,omitempty"`
 	CompanySize         string           `json:"company_size,omitempty"`
+	InstitutionalDomain string           `json:"institutional_domain,omitempty"`
 	ShareCapital        float64          `json:"share_capital,omitempty"`
 	PrimaryActivity     CNPJActivity     `json:"primary_activity"`
 	SecondaryActivities []CNPJActivity   `json:"secondary_activities,omitempty"`

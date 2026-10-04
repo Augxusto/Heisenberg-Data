@@ -373,7 +373,7 @@ function renderResults(job) {
     }
 
     if (job.target_type === "cnpj") {
-        renderCNPJReport(job.cnpj_report);
+        renderCNPJReport(job.cnpj_report, job.findings || []);
         return;
     }
 
@@ -428,7 +428,7 @@ function renderResults(job) {
 }
 
 
-function renderCNPJReport(report) {
+function renderCNPJReport(report, findings) {
 
     if (!report) {
         const empty = document.createElement("div");
@@ -454,6 +454,7 @@ function renderCNPJReport(report) {
     appendBreachMetric(metrics, "Situação", report.registration_status);
     appendBreachMetric(metrics, "Tipo", report.branch_type);
     appendBreachMetric(metrics, "Porte", report.company_size);
+    appendBreachMetric(metrics, "Domínio institucional", report.institutional_domain);
     card.appendChild(metrics);
 
     if (report.legal_name) {
@@ -524,6 +525,25 @@ function renderCNPJReport(report) {
             activityCard.appendChild(item);
         });
         resultsContainer.appendChild(activityCard);
+    }
+
+    const subdomains = findings.filter(function (finding) {
+        return finding.type === "subdomain";
+    });
+    if (subdomains.length) {
+        const infrastructure = document.createElement("article");
+        infrastructure.className = "result-card";
+        const title = document.createElement("div");
+        title.className = "result-source";
+        title.textContent = "Infraestrutura pública do domínio";
+        infrastructure.appendChild(title);
+        subdomains.forEach(function (finding) {
+            const item = document.createElement("div");
+            item.className = "result-meta";
+            item.textContent = finding.value + " · " + (finding.sources || []).join(", ");
+            infrastructure.appendChild(item);
+        });
+        resultsContainer.appendChild(infrastructure);
     }
 
     const privacy = document.createElement("div");
