@@ -12,13 +12,15 @@ Heisenberg Data é um projeto pessoal de OSINT para consultar fontes públicas, 
 - Busca de pessoas pela API oficial do GitHub.
 - Descoberta web gratuita por uma instância própria do SearXNG.
 - Busca de pessoas públicas no Wikidata, confirmando itens do tipo pessoa.
+- Consulta opcional de exposição de emails no Have I Been Pwned por k-anonimato.
+- Aba de vazamentos separada de identidade e reputação, sem armazenar credenciais.
 - Contexto opcional de cidade, região, empresa e usernames conhecidos.
 - Agrupamento de evidências em candidatos com score explicável e contradições.
 - Resultados e progresso exibidos conforme as fontes terminam.
 - Cache temporário por consulta e controle de ritmo por fonte.
 - API key opcional e limite de criação de investigações por IP.
 
-As entradas de CPF, CNPJ e e-mail ainda são somente reconhecidas pela interface; não há collectors específicos para elas nesta versão.
+As entradas de CPF e CNPJ ainda são somente reconhecidas pela interface; não há collectors específicos para elas nesta versão. A consulta de email cobre exposição conhecida no Have I Been Pwned quando uma chave da API é configurada.
 
 ## Arquitetura
 
@@ -32,7 +34,7 @@ Orquestrador Go (:8080)
     |-- normalização e deduplicação
     |-- resolução de identidade e score
     |
-    +--> Fontes públicas: GitHub, Wikidata, SearXNG, crt.sh, Certspotter
+    +--> Fontes públicas: GitHub, Wikidata, SearXNG, crt.sh, Certspotter, HIBP
     |
     +--> Serviço Python HTTP (:8000, uso interno)
 ```
@@ -53,6 +55,8 @@ Copie `.env.example` para `.env` e ajuste os valores:
 ```env
 API_KEY=troque-por-uma-chave-longa-e-aleatoria
 GITHUB_TOKEN=
+HIBP_API_KEY=
+HIBP_USER_AGENT=Heisenberg-Data/1.0
 CORS_ALLOW_ORIGIN=http://localhost:5500,http://127.0.0.1:5500,null
 RATE_LIMIT_REQUESTS=10
 RATE_LIMIT_WINDOW_SECONDS=60
@@ -64,6 +68,8 @@ Variáveis disponíveis:
 | --- | --- | --- |
 | `API_KEY` | Em produção | Protege a API pelo header `X-API-Key`. |
 | `GITHUB_TOKEN` | Não | Aumenta a cota da API do GitHub. |
+| `HIBP_API_KEY` | Para vazamentos | Habilita a consulta de exposição de emails no Have I Been Pwned. |
+| `HIBP_USER_AGENT` | Para vazamentos | Identifica corretamente esta aplicação nas chamadas ao HIBP. |
 | `SEARXNG_URL` | Não | Endereço da instância SearXNG; o Docker Compose configura automaticamente. |
 | `SCRAPER_SERVICE_URL` | Não | URL interna do serviço Python. |
 | `CORS_ALLOW_ORIGIN` | Em produção | Lista de origens autorizadas, separadas por vírgula. Em produção, mantenha somente o domínio real. |
@@ -135,6 +141,19 @@ curl -X POST http://localhost:8080/investigate \
   -d '{"target":"example.com","target_type":"url"}'
 ```
 
+### Consultar exposição conhecida de um email
+
+```bash
+curl -X POST http://localhost:8080/investigate \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: SUA_CHAVE" \
+  -d '{"target":"email-autorizado@example.com","target_type":"email"}'
+```
+
+A consulta usa o endpoint por faixa do HIBP: somente os seis primeiros caracteres do SHA-1 normalizado são enviados. Os resultados que não correspondem ao email consultado são descartados imediatamente. O relatório guarda apenas nomes e metadados públicos dos incidentes; senhas, hashes de senha e conteúdo vazado não são solicitados nem armazenados.
+
+Um resultado positivo indica exposição histórica conhecida. Ele não reduz score de identidade, não representa má reputação do titular e não confirma que a senha atual esteja comprometida.
+
 ### Acompanhar progresso
 
 ```bash
@@ -187,6 +206,7 @@ Não publique a configuração de desenvolvimento diretamente na internet. Antes
 - Use limites globais de concorrência, timeout e tamanho de resposta.
 - Defina expiração para jobs, relatórios e dados brutos.
 - Evite armazenar ou exibir dados sensíveis que não sejam necessários.
+- Consulte vazamentos somente para emails próprios ou expressamente autorizados.
 - Registre auditoria sem gravar tokens, documentos ou payloads completos.
 - Revise robots.txt, termos de uso e a base legal aplicável antes de adicionar uma fonte.
 

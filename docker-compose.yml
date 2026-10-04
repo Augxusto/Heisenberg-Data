@@ -19,6 +19,8 @@ services:
       SCRAPER_SERVICE_URL: "http://scraper-service:8000"
       API_KEY: "${API_KEY:-}"
       GITHUB_TOKEN: "${GITHUB_TOKEN:-}"
+      HIBP_API_KEY: "${HIBP_API_KEY:-}"
+      HIBP_USER_AGENT: "${HIBP_USER_AGENT:-Heisenberg-Data/1.0}"
       SEARXNG_URL: "http://searxng:8080"
       CORS_ALLOW_ORIGIN: "${CORS_ALLOW_ORIGIN:-*}"
       RATE_LIMIT_REQUESTS: "${RATE_LIMIT_REQUESTS:-10}"
