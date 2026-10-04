@@ -2,7 +2,7 @@
   <img src="assets/favicon.svg" alt="Logo do Heisenberg Data" width="128">
 </p>
 
-# Heisenberg Data
+<h1 align="center">Heisenberg Data</h1>
 
 Heisenberg Data é uma plataforma pessoal de OSINT para consultar fontes públicas, preservar a origem de cada evidência e apresentar possíveis correspondências sem tratá-las como prova automática de identidade.
 
@@ -226,7 +226,6 @@ JOB_TIMEOUT_SECONDS=180
 | `JOB_TIMEOUT_SECONDS` | Não | Tempo máximo de execução de cada investigação; padrão `180` |
 | `LISTEN_ADDR` | Não | Endereço do orquestrador; padrão `:8080` |
 
-O XposedOrNot não exige chave para as consultas usadas atualmente. Nunca coloque tokens reais no repositório ou no JavaScript do frontend.
 
 ## Execução
 
