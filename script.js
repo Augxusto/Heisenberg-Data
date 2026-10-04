@@ -368,7 +368,7 @@ function renderResults(job) {
     const usernameProfiles = getUsernameProfiles(job);
 
     if (job.target_type === "email") {
-        renderEmailReport(job.breach_report);
+        renderEmailReport(job.breach_report, job.email_analysis);
         return;
     }
 
@@ -423,7 +423,7 @@ function renderResults(job) {
 }
 
 
-function renderEmailReport(report) {
+function renderEmailReport(report, analysis) {
 
     const safeReport = report || {
         status: "error",
@@ -440,6 +440,12 @@ function renderEmailReport(report) {
     summaryPanel.id = "email-summary-panel";
     summaryPanel.setAttribute("role", "tabpanel");
 
+    const domainPanel = document.createElement("section");
+    domainPanel.className = "result-tab-panel";
+    domainPanel.id = "email-domain-panel";
+    domainPanel.setAttribute("role", "tabpanel");
+    domainPanel.hidden = true;
+
     const breachesPanel = document.createElement("section");
     breachesPanel.className = "result-tab-panel";
     breachesPanel.id = "email-breaches-panel";
@@ -447,12 +453,14 @@ function renderEmailReport(report) {
     breachesPanel.hidden = true;
 
     const summaryTab = createResultTab("Resumo", summaryPanel, true);
+    const domainTab = createResultTab("Validação e domínio", domainPanel, false);
     const breachesLabel = safeReport.status === "found"
         ? "Vazamentos (" + safeReport.count + ")"
         : "Vazamentos";
     const breachesTab = createResultTab(breachesLabel, breachesPanel, false);
     const tabItems = [
         { button: summaryTab, panel: summaryPanel },
+        { button: domainTab, panel: domainPanel },
         { button: breachesTab, panel: breachesPanel }
     ];
 
@@ -470,10 +478,69 @@ function renderEmailReport(report) {
     });
 
     renderEmailSummary(summaryPanel, safeReport);
+    renderEmailDomainAnalysis(domainPanel, analysis);
     renderBreachesPanel(breachesPanel, safeReport);
     resultsContainer.appendChild(tabs);
     resultsContainer.appendChild(summaryPanel);
+    resultsContainer.appendChild(domainPanel);
     resultsContainer.appendChild(breachesPanel);
+}
+
+
+function renderEmailDomainAnalysis(container, analysis) {
+
+    if (!analysis) {
+        const empty = document.createElement("div");
+        empty.className = "results-empty";
+        empty.textContent = "A validação técnica do domínio não retornou dados.";
+        container.appendChild(empty);
+        return;
+    }
+
+    const domainLabels = {
+        corporate: "Domínio corporativo ou próprio",
+        free_provider: "Provedor gratuito",
+        disposable: "Domínio descartável"
+    };
+    const card = document.createElement("div");
+    card.className = "result-card breach-summary " + (analysis.receives_email ? "clear" : "warning");
+
+    const heading = document.createElement("div");
+    heading.className = "result-source";
+    heading.textContent = analysis.mx_status === "error"
+        ? "Não foi possível concluir a consulta MX"
+        : analysis.receives_email
+            ? "Domínio preparado para receber email"
+            : "Nenhum servidor MX válido foi localizado";
+    card.appendChild(heading);
+
+    const metrics = document.createElement("div");
+    metrics.className = "breach-metrics";
+    appendBreachMetric(metrics, "Email normalizado", analysis.normalized);
+    appendBreachMetric(metrics, "Domínio", analysis.domain);
+    appendBreachMetric(metrics, "Tipo", domainLabels[analysis.domain_type] || analysis.domain_type);
+    appendBreachMetric(metrics, "Pivô sugerido", analysis.suggested_pivot === "domain" ? "Domínio" : "Username");
+    card.appendChild(metrics);
+
+    const comparison = document.createElement("p");
+    comparison.className = "breach-message";
+    comparison.textContent = analysis.comparison_key !== analysis.normalized
+        ? "Equivalência para comparação: " + analysis.comparison_key + ". O endereço original foi preservado."
+        : "O endereço original foi preservado e nenhuma regra especial de equivalência foi aplicada.";
+    card.appendChild(comparison);
+
+    const mx = document.createElement("div");
+    mx.className = "result-meta";
+    mx.textContent = Array.isArray(analysis.mx_hosts) && analysis.mx_hosts.length > 0
+        ? "Servidores MX: " + analysis.mx_hosts.join(", ")
+        : "Servidores MX: nenhum localizado";
+    card.appendChild(mx);
+
+    const warning = document.createElement("div");
+    warning.className = "breach-disclaimer";
+    warning.textContent = "A existência de MX indica apenas que o domínio recebe email. O sistema não faz sondagem SMTP nem tenta confirmar a caixa postal.";
+    card.appendChild(warning);
+    container.appendChild(card);
 }
 
 

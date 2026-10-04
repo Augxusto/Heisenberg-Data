@@ -32,12 +32,13 @@ func main() {
 	searxngPeople := orchestrator.NewSearXNGPersonCollector(getEnv("SEARXNG_URL", ""))
 	wikidataPeople := orchestrator.NewWikidataPersonCollector()
 	xposedOrNot := orchestrator.NewXposedOrNotCollector()
+	emailAnalysis := orchestrator.NewEmailAnalysisCollector()
 
 	orchConfig := orchestrator.DefaultConfig()
 	orchConfig.MaxConcurrentJobs = positiveIntEnv("JOB_MAX_CONCURRENT", orchConfig.MaxConcurrentJobs)
 	orchConfig.JobTTL = time.Duration(positiveIntEnv("JOB_TTL_MINUTES", int(orchConfig.JobTTL/time.Minute))) * time.Minute
 	orchConfig.JobTimeout = time.Duration(positiveIntEnv("JOB_TIMEOUT_SECONDS", int(orchConfig.JobTimeout/time.Second))) * time.Second
-	orch := orchestrator.NewWithConfig(orchConfig, crtSh, certspotter, usernameRecon, githubPeople, searxngPeople, wikidataPeople, xposedOrNot)
+	orch := orchestrator.NewWithConfig(orchConfig, crtSh, certspotter, usernameRecon, githubPeople, searxngPeople, wikidataPeople, xposedOrNot, emailAnalysis)
 	apiKey := getEnv("API_KEY", "")
 	if err := validateProductionConfig(apiKey); err != nil {
 		log.Fatal(err)
@@ -201,16 +202,17 @@ func handleStatus(orch *orchestrator.Orchestrator) http.HandlerFunc {
 
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
-			"job_id":        job.ID,
-			"status":        job.Status,
-			"target":        job.Target,
-			"target_type":   job.TargetType,
-			"progress":      job.Progress,
-			"findings":      job.Findings,
-			"evidence":      job.Evidence,
-			"candidates":    job.Candidates,
-			"breach_report": job.BreachReport,
-			"updated_at":    job.UpdatedAt,
+			"job_id":         job.ID,
+			"status":         job.Status,
+			"target":         job.Target,
+			"target_type":    job.TargetType,
+			"progress":       job.Progress,
+			"findings":       job.Findings,
+			"evidence":       job.Evidence,
+			"candidates":     job.Candidates,
+			"breach_report":  job.BreachReport,
+			"email_analysis": job.EmailAnalysis,
+			"updated_at":     job.UpdatedAt,
 		})
 	}
 }

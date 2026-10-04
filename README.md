@@ -66,6 +66,12 @@ O score é heurístico e serve para ordenar candidatos. Não é uma confirmaçã
 ### Pesquisa de exposição de email
 
 - Valida sintaticamente o endereço antes de iniciar o collector.
+- Preserva o endereço original e gera representações separadas para exibição, transporte e comparação.
+- Para Gmail e Googlemail, ignora pontos e `+tag` somente na chave de comparação, sem alterar o valor original.
+- Consulta registros MX pelo resolvedor DNS do Go, reconhece `null MX` e diferencia ausência de MX de falha temporária na consulta.
+- Classifica o domínio por lista local como provedor gratuito, descartável ou corporativo/próprio.
+- Sugere pivô de username para provedores gratuitos/descartáveis e pivô de domínio para endereços corporativos.
+- Exibe a análise técnica em uma aba própria e não realiza sondagem SMTP.
 - Consulta gratuitamente `GET /v1/check-email/{email}` do XposedOrNot, sem chave de API.
 - Usa `GET /v1/breaches` para enriquecer os nomes encontrados com domínio, data do incidente, data de inclusão, classes de dados e indicadores de verificação.
 - Mantém o catálogo público em cache por seis horas para poupar a cota gratuita.
@@ -97,6 +103,7 @@ O XposedOrNot recebe o email completo na URL. Use essa consulta somente para ema
 | SearXNG próprio | Busca web por nome e contexto | Não, rede interna | `/search?format=json` |
 | crt.sh | Certificate Transparency | Não | `/?q=%.dominio&output=json` |
 | CertSpotter API v1 | Certificate Transparency | Não no uso básico | `/v1/issuances` |
+| DNS público pelo resolvedor do sistema | Validação dos servidores MX do domínio do email | Não | Registros `MX` |
 | XposedOrNot API v1 | Exposição conhecida de emails e catálogo de incidentes | Não no uso pessoal de baixo volume | `/v1/check-email/{email}` e `/v1/breaches` |
 | Sites públicos de perfil | Verificação de usernames | Conforme cada plataforma | URLs públicas dos perfis |
 
@@ -304,9 +311,8 @@ Os testes cobrem rate limiting, CORS, validação de contexto, geração de vari
 
 ### Email
 
-- Preservar endereço original e separar normalização de consulta, transporte e comparação.
-- Validar domínio com MX, fallback A/AAAA e null MX, sem sondagem SMTP.
-- Classificar provedores gratuitos, domínios corporativos, descartáveis, aliases, relays e contas funcionais.
+- Ampliar e atualizar periodicamente as listas de descartáveis, aliases, relays e contas funcionais.
+- Adicionar fallback A/AAAA para domínios sem MX explícito.
 - Adicionar collectors opcionais de Gravatar, GitHub, OpenPGP e busca web autorizada.
 - Criar pivôs controlados de local-part para username e de domínio corporativo para CT, com profundidade e orçamento.
 

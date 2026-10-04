@@ -120,6 +120,11 @@ func (o *Orchestrator) GetJob(id string) (*models.Job, bool) {
 		reportCopy.Breaches = append([]models.EmailBreach(nil), job.BreachReport.Breaches...)
 		snapshot.BreachReport = &reportCopy
 	}
+	if job.EmailAnalysis != nil {
+		analysisCopy := *job.EmailAnalysis
+		analysisCopy.MXHosts = append([]string(nil), job.EmailAnalysis.MXHosts...)
+		snapshot.EmailAnalysis = &analysisCopy
+	}
 	return &snapshot, true
 }
 
@@ -153,6 +158,7 @@ func (o *Orchestrator) runJob(jobID string) {
 		storedJob.Raw = results
 		storedJob.Findings = findings
 		storedJob.BreachReport = extractBreachReport(results)
+		storedJob.EmailAnalysis = extractEmailAnalysis(results)
 		if target.Type == models.TargetPerson && target.Person != nil {
 			storedJob.Candidates = ResolvePeople(*target.Person, storedJob.Evidence)
 		}
@@ -353,6 +359,18 @@ func normalize(results []models.ModuleResult) []models.Finding {
 			// score de identidade ou reputação.
 			continue
 
+		case models.EmailAnalysis:
+			findings = append(findings, models.Finding{
+				Type: "email_domain", Value: data.Domain, Sources: []string{r.Source},
+				Confidence: 1, FetchedAt: r.FetchedAt,
+			})
+			if data.UsernameCandidate != "" {
+				findings = append(findings, models.Finding{
+					Type: "username_candidate", Value: data.UsernameCandidate, Sources: []string{r.Source},
+					Confidence: 0.25, FetchedAt: r.FetchedAt,
+				})
+			}
+
 		default:
 			// Fallback: fontes que ainda não têm parsing dedicado (ex:
 			// HTML bruto vindo do serviço Python) entram como "raw" até você
@@ -377,6 +395,17 @@ func extractBreachReport(results []models.ModuleResult) *models.EmailBreachRepor
 		if report, ok := result.Data.(models.EmailBreachReport); ok {
 			copy := report
 			copy.Breaches = append([]models.EmailBreach(nil), report.Breaches...)
+			return &copy
+		}
+	}
+	return nil
+}
+
+func extractEmailAnalysis(results []models.ModuleResult) *models.EmailAnalysis {
+	for _, result := range results {
+		if analysis, ok := result.Data.(models.EmailAnalysis); ok {
+			copy := analysis
+			copy.MXHosts = append([]string(nil), analysis.MXHosts...)
 			return &copy
 		}
 	}

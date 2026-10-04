@@ -124,6 +124,21 @@ type EmailBreachReport struct {
 	Message         string             `json:"message,omitempty"`
 }
 
+type EmailAnalysis struct {
+	Original          string    `json:"original"`
+	Normalized        string    `json:"normalized"`
+	ComparisonKey     string    `json:"comparison_key"`
+	LocalPart         string    `json:"local_part"`
+	Domain            string    `json:"domain"`
+	DomainType        string    `json:"domain_type"`
+	MXStatus          string    `json:"mx_status"`
+	ReceivesEmail     bool      `json:"receives_email"`
+	MXHosts           []string  `json:"mx_hosts,omitempty"`
+	UsernameCandidate string    `json:"username_candidate,omitempty"`
+	SuggestedPivot    string    `json:"suggested_pivot"`
+	CheckedAt         time.Time `json:"checked_at"`
+}
+
 // JobProgress permite que a interface acompanhe coletores demorados sem
 // esperar o relatório inteiro ficar pronto.
 type JobProgress struct {
@@ -138,20 +153,21 @@ type JobProgress struct {
 
 // Job representa uma investigação completa, do disparo até o relatório final.
 type Job struct {
-	ID           string             `json:"id"`
-	Target       string             `json:"target"`
-	TargetType   TargetType         `json:"target_type"`
-	Person       *PersonTarget      `json:"person,omitempty"`
-	Status       JobStatus          `json:"status"`
-	CreatedAt    time.Time          `json:"created_at"`
-	UpdatedAt    time.Time          `json:"updated_at"`
-	Raw          []ModuleResult     `json:"raw,omitempty"`
-	Findings     []Finding          `json:"findings,omitempty"`
-	Evidence     []Evidence         `json:"evidence,omitempty"`
-	Candidates   []PersonCandidate  `json:"candidates,omitempty"`
-	BreachReport *EmailBreachReport `json:"breach_report,omitempty"`
-	Progress     JobProgress        `json:"progress"`
-	Error        string             `json:"error,omitempty"`
+	ID            string             `json:"id"`
+	Target        string             `json:"target"`
+	TargetType    TargetType         `json:"target_type"`
+	Person        *PersonTarget      `json:"person,omitempty"`
+	Status        JobStatus          `json:"status"`
+	CreatedAt     time.Time          `json:"created_at"`
+	UpdatedAt     time.Time          `json:"updated_at"`
+	Raw           []ModuleResult     `json:"raw,omitempty"`
+	Findings      []Finding          `json:"findings,omitempty"`
+	Evidence      []Evidence         `json:"evidence,omitempty"`
+	Candidates    []PersonCandidate  `json:"candidates,omitempty"`
+	BreachReport  *EmailBreachReport `json:"breach_report,omitempty"`
+	EmailAnalysis *EmailAnalysis     `json:"email_analysis,omitempty"`
+	Progress      JobProgress        `json:"progress"`
+	Error         string             `json:"error,omitempty"`
 }
 
 // UsernameProfile registra o resultado de uma plataforma individual. Manter
