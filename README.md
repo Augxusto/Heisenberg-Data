@@ -74,6 +74,7 @@ O score é heurístico e serve para ordenar candidatos. Não é uma confirmaçã
 - Exibe a análise técnica em uma aba própria e não realiza sondagem SMTP.
 - Consulta perfis públicos do Gravatar pelo hash SHA-256 oficial e mostra nome, bio, localização, empresa e contas verificadas quando disponíveis.
 - Pesquisa no GitHub perfis cujo email público corresponde exatamente ao alvo e commits públicos com `author-email:`; commits sem conta vinculada permanecem evidência de menor confiança.
+- Consulta o índice exato e consentido do keys.openpgp.org e mostra nome e fingerprint sem armazenar a chave pública completa.
 - Consulta gratuitamente `GET /v1/check-email/{email}` do XposedOrNot, sem chave de API.
 - Usa `GET /v1/breaches` para enriquecer os nomes encontrados com domínio, data do incidente, data de inclusão, classes de dados e indicadores de verificação.
 - Mantém o catálogo público em cache por seis horas para poupar a cota gratuita.
@@ -102,6 +103,7 @@ O XposedOrNot recebe o email completo na URL. Use essa consulta somente para ema
 | --- | --- | --- | --- |
 | GitHub REST API | Pessoas, perfis com email público e commits por email de autoria | Token opcional | `/search/users`, `/users/{login}` e `/search/commits` |
 | Gravatar Public API v3 | Perfil público associado ao hash SHA-256 do email | Chave opcional | `/profiles/{sha256}` |
+| keys.openpgp.org | Identidade e fingerprint de chave OpenPGP publicada com opt-in | Não | `/pks/lookup?op=index&options=mr` |
 | Wikidata Action API | Busca de pessoas públicas e validação `Q5` | Não | `wbsearchentities` e `wbgetentities` |
 | SearXNG próprio | Busca web por nome e contexto | Não, rede interna | `/search?format=json` |
 | crt.sh | Certificate Transparency | Não | `/?q=%.dominio&output=json` |
@@ -318,7 +320,7 @@ Os testes cobrem rate limiting, CORS, validação de contexto, geração de vari
 
 - Ampliar e atualizar periodicamente as listas de descartáveis, aliases, relays e contas funcionais.
 - Adicionar fallback A/AAAA para domínios sem MX explícito.
-- Adicionar collectors opcionais de OpenPGP e busca web autorizada.
+- Adicionar busca web autorizada e políticas de orçamento para novos pivôs.
 - Criar pivôs controlados de local-part para username e de domínio corporativo para CT, com profundidade e orçamento.
 
 ### CNPJ

@@ -150,6 +150,7 @@ type EmailProfile struct {
 	Kind        string          `json:"kind,omitempty"`
 	DisplayName string          `json:"display_name,omitempty"`
 	Username    string          `json:"username,omitempty"`
+	Identifier  string          `json:"identifier,omitempty"`
 	ProfileURL  string          `json:"profile_url"`
 	AvatarURL   string          `json:"avatar_url,omitempty"`
 	Bio         string          `json:"bio,omitempty"`

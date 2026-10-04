@@ -535,7 +535,8 @@ function renderEmailProfiles(container, profiles) {
         link.textContent = profile.profile_url;
         card.appendChild(link);
 
-        const details = [profile.source, profile.location, profile.company].filter(Boolean);
+        const details = [profile.source, profile.location, profile.company,
+            profile.identifier ? "Fingerprint: " + profile.identifier : ""].filter(Boolean);
         if (details.length) {
             const meta = document.createElement("div");
             meta.className = "result-meta";
