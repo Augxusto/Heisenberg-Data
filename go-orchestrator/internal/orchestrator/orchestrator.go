@@ -34,12 +34,46 @@ type Orchestrator struct {
 	mu         sync.RWMutex
 	jobs       map[string]*models.Job
 	collectors []Collector
+	jobSlots   chan struct{}
+	jobTTL     time.Duration
+	jobTimeout time.Duration
+}
+
+type Config struct {
+	MaxConcurrentJobs int
+	JobTTL            time.Duration
+	JobTimeout        time.Duration
+}
+
+func DefaultConfig() Config {
+	return Config{
+		MaxConcurrentJobs: 4,
+		JobTTL:            24 * time.Hour,
+		JobTimeout:        3 * time.Minute,
+	}
 }
 
 func New(collectors ...Collector) *Orchestrator {
+	return NewWithConfig(DefaultConfig(), collectors...)
+}
+
+func NewWithConfig(config Config, collectors ...Collector) *Orchestrator {
+	defaults := DefaultConfig()
+	if config.MaxConcurrentJobs <= 0 {
+		config.MaxConcurrentJobs = defaults.MaxConcurrentJobs
+	}
+	if config.JobTTL <= 0 {
+		config.JobTTL = defaults.JobTTL
+	}
+	if config.JobTimeout <= 0 {
+		config.JobTimeout = defaults.JobTimeout
+	}
 	return &Orchestrator{
 		jobs:       make(map[string]*models.Job),
 		collectors: collectors,
+		jobSlots:   make(chan struct{}, config.MaxConcurrentJobs),
+		jobTTL:     config.JobTTL,
+		jobTimeout: config.JobTimeout,
 	}
 }
 
@@ -57,17 +91,19 @@ func (o *Orchestrator) StartJob(target models.Target) *models.Job {
 	}
 
 	o.mu.Lock()
+	o.cleanupExpiredLocked(job.CreatedAt)
 	o.jobs[job.ID] = job
 	o.mu.Unlock()
 
-	go o.runJob(job.ID)
+	go o.runQueuedJob(job.ID)
 
 	return job
 }
 
 func (o *Orchestrator) GetJob(id string) (*models.Job, bool) {
-	o.mu.RLock()
-	defer o.mu.RUnlock()
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.cleanupExpiredLocked(time.Now())
 	job, ok := o.jobs[id]
 	if !ok {
 		return nil, false
@@ -87,6 +123,13 @@ func (o *Orchestrator) GetJob(id string) (*models.Job, bool) {
 	return &snapshot, true
 }
 
+func (o *Orchestrator) runQueuedJob(jobID string) {
+	o.jobSlots <- struct{}{}
+	defer func() { <-o.jobSlots }()
+
+	o.runJob(jobID)
+}
+
 func (o *Orchestrator) runJob(jobID string) {
 	job, ok := o.GetJob(jobID)
 	if !ok {
@@ -95,7 +138,7 @@ func (o *Orchestrator) runJob(jobID string) {
 
 	o.setStatus(jobID, models.StatusRunning)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), o.jobTimeout)
 	defer cancel()
 
 	target := models.Target{Type: job.TargetType, Value: job.Target, Person: job.Person}
@@ -114,9 +157,22 @@ func (o *Orchestrator) runJob(jobID string) {
 			storedJob.Candidates = ResolvePeople(*target.Person, storedJob.Evidence)
 		}
 		storedJob.Status = models.StatusDone
+		if ctx.Err() != nil {
+			storedJob.Status = models.StatusFailed
+			storedJob.Error = "tempo máximo da investigação excedido"
+		}
 		storedJob.UpdatedAt = time.Now()
 	}
 	o.mu.Unlock()
+}
+
+func (o *Orchestrator) cleanupExpiredLocked(now time.Time) {
+	cutoff := now.Add(-o.jobTTL)
+	for id, job := range o.jobs {
+		if (job.Status == models.StatusDone || job.Status == models.StatusFailed) && job.UpdatedAt.Before(cutoff) {
+			delete(o.jobs, id)
+		}
+	}
 }
 
 // collectAll dispara todos os coletores concorrentemente e junta os

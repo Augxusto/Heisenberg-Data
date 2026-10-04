@@ -78,7 +78,8 @@ O XposedOrNot recebe o email completo na URL. Use essa consulta somente para ema
 
 ### Orquestração e interface
 
-- Jobs assíncronos com identificador UUID e timeout geral de três minutos.
+- Jobs assíncronos com identificador UUID, timeout configurável e fila com limite global de concorrência.
+- Relatórios concluídos expiram da memória após um TTL configurável de 24 horas por padrão.
 - Collectors compatíveis executados concorrentemente.
 - Polling da interface a cada 1,5 segundo, com progresso e resultados parciais.
 - Normalização, deduplicação e correlação antes do relatório final.
@@ -163,6 +164,9 @@ GITHUB_TOKEN=
 CORS_ALLOW_ORIGIN=http://localhost:5500,http://127.0.0.1:5500,null
 RATE_LIMIT_REQUESTS=10
 RATE_LIMIT_WINDOW_SECONDS=60
+JOB_MAX_CONCURRENT=4
+JOB_TTL_MINUTES=1440
+JOB_TIMEOUT_SECONDS=180
 ```
 
 | Variável | Obrigatória | Finalidade |
@@ -174,6 +178,9 @@ RATE_LIMIT_WINDOW_SECONDS=60
 | `CORS_ALLOW_ORIGIN` | Em produção | Lista de origens permitidas, separadas por vírgula |
 | `RATE_LIMIT_REQUESTS` | Não | Número de novas investigações por janela e IP; padrão `10` |
 | `RATE_LIMIT_WINDOW_SECONDS` | Não | Duração da janela do rate limit; padrão `60` |
+| `JOB_MAX_CONCURRENT` | Não | Máximo de investigações executadas ao mesmo tempo; padrão `4` |
+| `JOB_TTL_MINUTES` | Não | Retenção em memória de relatórios concluídos; padrão `1440` (24 h) |
+| `JOB_TIMEOUT_SECONDS` | Não | Tempo máximo de execução de cada investigação; padrão `180` |
 | `LISTEN_ADDR` | Não | Endereço do orquestrador; padrão `:8080` |
 
 O XposedOrNot não exige chave para as consultas usadas atualmente. Nunca coloque tokens reais no repositório ou no JavaScript do frontend.
@@ -274,14 +281,14 @@ Os testes cobrem rate limiting, CORS, validação de contexto, geração de vari
 - Mantenha o serviço Python e o SearXNG fora da internet pública.
 - O scraper restringe destinos a uma allowlist, bloqueia IPs privados/reservados, revalida redirecionamentos e limita respostas a 2 MB. Revise essa política antes de adicionar novas fontes.
 - Confie em `X-Forwarded-For` somente quando a API estiver atrás de um proxy controlado.
-- Adicione TTL aos relatórios e trilha de auditoria antes de uso multiusuário.
+- Adicione uma trilha de auditoria antes de uso multiusuário.
 - Revise os termos de cada fonte, `robots.txt` e a base legal aplicável.
 
 ## Limitações atuais
 
 - Jobs, caches e relatórios ficam apenas em memória e são perdidos no reinício.
 - A aplicação usa uma API key compartilhada; não há contas, papéis ou isolamento por usuário.
-- Não há limite global de jobs simultâneos nem fila persistente.
+- A fila não é persistente nem distribuída entre múltiplas instâncias.
 - O rate limit local usa janela fixa por IP e confia diretamente em `X-Forwarded-For`.
 - A classificação de perfis depende do HTML público e pode ficar desatualizada quando uma plataforma muda.
 - Os modos avançados do scraper ainda não executam JavaScript nem resolvem desafios anti-bot.

@@ -33,7 +33,11 @@ func main() {
 	wikidataPeople := orchestrator.NewWikidataPersonCollector()
 	xposedOrNot := orchestrator.NewXposedOrNotCollector()
 
-	orch := orchestrator.New(crtSh, certspotter, usernameRecon, githubPeople, searxngPeople, wikidataPeople, xposedOrNot)
+	orchConfig := orchestrator.DefaultConfig()
+	orchConfig.MaxConcurrentJobs = positiveIntEnv("JOB_MAX_CONCURRENT", orchConfig.MaxConcurrentJobs)
+	orchConfig.JobTTL = time.Duration(positiveIntEnv("JOB_TTL_MINUTES", int(orchConfig.JobTTL/time.Minute))) * time.Minute
+	orchConfig.JobTimeout = time.Duration(positiveIntEnv("JOB_TIMEOUT_SECONDS", int(orchConfig.JobTimeout/time.Second))) * time.Second
+	orch := orchestrator.NewWithConfig(orchConfig, crtSh, certspotter, usernameRecon, githubPeople, searxngPeople, wikidataPeople, xposedOrNot)
 	apiKey := getEnv("API_KEY", "")
 	rateLimit := NewRateLimiterFromEnv()
 
@@ -70,21 +74,19 @@ func newMux(orch *orchestrator.Orchestrator, rateLimit *middleware.RateLimiter) 
 // NewRateLimiterFromEnv lê RATE_LIMIT_REQUESTS e RATE_LIMIT_WINDOW_SECONDS
 // do ambiente, com defaults de 10 novas investigações por minuto e por IP.
 func NewRateLimiterFromEnv() *middleware.RateLimiter {
-	limit := 10
-	if v := os.Getenv("RATE_LIMIT_REQUESTS"); v != "" {
-		if parsed, err := parsePositiveInt(v); err == nil {
-			limit = parsed
-		}
-	}
-
-	windowSeconds := 60
-	if v := os.Getenv("RATE_LIMIT_WINDOW_SECONDS"); v != "" {
-		if parsed, err := parsePositiveInt(v); err == nil {
-			windowSeconds = parsed
-		}
-	}
+	limit := positiveIntEnv("RATE_LIMIT_REQUESTS", 10)
+	windowSeconds := positiveIntEnv("RATE_LIMIT_WINDOW_SECONDS", 60)
 
 	return middleware.NewRateLimiter(limit, time.Duration(windowSeconds)*time.Second)
+}
+
+func positiveIntEnv(name string, fallback int) int {
+	if value := os.Getenv(name); value != "" {
+		if parsed, err := parsePositiveInt(value); err == nil {
+			return parsed
+		}
+	}
+	return fallback
 }
 
 func parsePositiveInt(s string) (int, error) {

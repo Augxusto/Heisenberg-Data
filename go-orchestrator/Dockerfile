@@ -3,6 +3,7 @@ WORKDIR /app
 COPY go.mod ./
 COPY . .
 RUN go mod tidy
+RUN go test ./...
 RUN go build -o orchestrator .
 
 FROM alpine:3.20
