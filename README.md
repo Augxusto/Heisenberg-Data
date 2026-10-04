@@ -74,6 +74,7 @@ O score é heurístico e serve para ordenar candidatos. Não é uma confirmaçã
 - Mantém vazamentos em uma aba separada de identidade e reputação.
 - Trata HTTP `404` como ausência de resultado e HTTP `429` como limite gratuito atingido.
 
+O XposedOrNot recebe o email completo na URL. Use essa consulta somente para emails próprios ou expressamente autorizados. Um resultado positivo indica exposição histórica conhecida; não representa má reputação e não confirma que a senha atual ainda esteja comprometida.
 
 ### Orquestração e interface
 
@@ -175,7 +176,6 @@ RATE_LIMIT_WINDOW_SECONDS=60
 | `RATE_LIMIT_WINDOW_SECONDS` | Não | Duração da janela do rate limit; padrão `60` |
 | `LISTEN_ADDR` | Não | Endereço do orquestrador; padrão `:8080` |
 
-O XposedOrNot não exige chave para as consultas usadas atualmente. Nunca coloque tokens reais no repositório ou no JavaScript do frontend.
 
 ## Execução
 
