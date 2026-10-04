@@ -161,6 +161,50 @@ type EmailProfile struct {
 	Confidence  float64         `json:"confidence"`
 }
 
+type CNPJLookupStatus string
+
+const (
+	CNPJStatusFound    CNPJLookupStatus = "found"
+	CNPJStatusNotFound CNPJLookupStatus = "not_found"
+	CNPJStatusError    CNPJLookupStatus = "error"
+)
+
+type CNPJActivity struct {
+	Code        int    `json:"code"`
+	Description string `json:"description"`
+}
+
+type CNPJAddress struct {
+	Street       string `json:"street,omitempty"`
+	Number       string `json:"number,omitempty"`
+	Complement   string `json:"complement,omitempty"`
+	Neighborhood string `json:"neighborhood,omitempty"`
+	City         string `json:"city,omitempty"`
+	State        string `json:"state,omitempty"`
+	PostalCode   string `json:"postal_code,omitempty"`
+}
+
+type CNPJReport struct {
+	Status              CNPJLookupStatus `json:"status"`
+	Source              string           `json:"source"`
+	CheckedAt           time.Time        `json:"checked_at"`
+	CNPJ                string           `json:"cnpj"`
+	FormattedCNPJ       string           `json:"formatted_cnpj"`
+	LegalName           string           `json:"legal_name,omitempty"`
+	TradeName           string           `json:"trade_name,omitempty"`
+	RegistrationStatus  string           `json:"registration_status,omitempty"`
+	StatusDate          string           `json:"status_date,omitempty"`
+	OpeningDate         string           `json:"opening_date,omitempty"`
+	BranchType          string           `json:"branch_type,omitempty"`
+	LegalNature         string           `json:"legal_nature,omitempty"`
+	CompanySize         string           `json:"company_size,omitempty"`
+	ShareCapital        float64          `json:"share_capital,omitempty"`
+	PrimaryActivity     CNPJActivity     `json:"primary_activity"`
+	SecondaryActivities []CNPJActivity   `json:"secondary_activities,omitempty"`
+	Address             CNPJAddress      `json:"address"`
+	Message             string           `json:"message,omitempty"`
+}
+
 // JobProgress permite que a interface acompanhe coletores demorados sem
 // esperar o relatório inteiro ficar pronto.
 type JobProgress struct {
@@ -188,6 +232,7 @@ type Job struct {
 	Candidates    []PersonCandidate  `json:"candidates,omitempty"`
 	BreachReport  *EmailBreachReport `json:"breach_report,omitempty"`
 	EmailAnalysis *EmailAnalysis     `json:"email_analysis,omitempty"`
+	CNPJReport    *CNPJReport        `json:"cnpj_report,omitempty"`
 	Progress      JobProgress        `json:"progress"`
 	Error         string             `json:"error,omitempty"`
 }

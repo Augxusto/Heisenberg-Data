@@ -93,6 +93,9 @@ O XposedOrNot recebe o email completo na URL. Use essa consulta somente para ema
 - Remove a máscara, converte letras para maiúsculas e preserva a representação formatada para exibição.
 - Valida localmente os dois dígitos verificadores pelo módulo 11 oficial, sem consultar a rede.
 - Rejeita bases repetidas, caracteres inválidos e dígitos verificadores não numéricos.
+- Consulta o endpoint gratuito de CNPJ da BrasilAPI somente depois da validação local.
+- Exibe razão social, nome fantasia, situação cadastral, matriz/filial, porte, natureza jurídica, capital social, endereço e CNAEs.
+- Descarta emails, telefones e identificadores pessoais de sócios retornados pela fonte.
 
 ### Orquestração e interface
 
@@ -113,6 +116,7 @@ O XposedOrNot recebe o email completo na URL. Use essa consulta somente para ema
 | GitHub REST API | Pessoas, perfis com email público e commits por email de autoria | Token opcional | `/search/users`, `/users/{login}` e `/search/commits` |
 | Gravatar Public API v3 | Perfil público associado ao hash SHA-256 do email | Chave opcional | `/profiles/{sha256}` |
 | keys.openpgp.org | Identidade e fingerprint de chave OpenPGP publicada com opt-in | Não | `/pks/lookup?op=index&options=mr` |
+| BrasilAPI / Minha Receita | Dados cadastrais públicos de empresas por CNPJ | Não | `/api/cnpj/v1/{cnpj}` |
 | Wikidata Action API | Busca de pessoas públicas e validação `Q5` | Não | `wbsearchentities` e `wbgetentities` |
 | SearXNG próprio | Busca web por nome e contexto | Não, rede interna | `/search?format=json` |
 | crt.sh | Certificate Transparency | Não | `/?q=%.dominio&output=json` |
@@ -334,8 +338,8 @@ Os testes cobrem rate limiting, CORS, validação de contexto, geração de vari
 
 ### CNPJ
 
-- Integração com dados abertos oficiais da Receita Federal e adapters opcionais de APIs públicas permitidas.
-- Exibição de situação cadastral, nome empresarial, nomes fantasia, CNAEs, município e estabelecimentos.
+- Ingestão opcional dos arquivos oficiais de dados abertos da Receita Federal para operação local e em lote.
+- Histórico cadastral e agrupamento de matriz/filiais quando a fonte oferecer dados suficientes.
 - Pivôs controlados para domínio institucional, Certificate Transparency e presença pública da organização.
 - Registro de origem e data de atualização de cada campo.
 

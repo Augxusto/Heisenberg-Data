@@ -256,6 +256,8 @@ async function performSearch() {
             ? (job.candidates ? job.candidates.length : 0)
             : job.target_type === "email"
                 ? (job.breach_report ? job.breach_report.count : 0) + getEmailProfiles(job).length
+                : job.target_type === "cnpj"
+                    ? (job.cnpj_report && job.cnpj_report.status === "found" ? 1 : 0)
                 : (job.findings ? job.findings.length : 0);
         setStatus("Concluído — " + resultCount + " resultado(s)", false);
 
@@ -370,6 +372,11 @@ function renderResults(job) {
         return;
     }
 
+    if (job.target_type === "cnpj") {
+        renderCNPJReport(job.cnpj_report);
+        return;
+    }
+
     if (job.target_type === "person") {
         renderPersonCandidates(job.candidates || [], true);
         if (!job.candidates || job.candidates.length === 0) {
@@ -418,6 +425,111 @@ function renderResults(job) {
             resultsContainer.scrollTop = previousScrollTop;
         }
     );
+}
+
+
+function renderCNPJReport(report) {
+
+    if (!report) {
+        const empty = document.createElement("div");
+        empty.className = "results-empty";
+        empty.textContent = "A fonte empresarial não retornou um relatório.";
+        resultsContainer.appendChild(empty);
+        return;
+    }
+
+    const card = document.createElement("article");
+    card.className = "result-card breach-summary " +
+        (report.status === "found" ? "clear" : report.status === "not_found" ? "warning" : "error");
+    const heading = document.createElement("div");
+    heading.className = "result-source";
+    heading.textContent = report.status === "found"
+        ? (report.trade_name || report.legal_name || "Empresa localizada")
+        : report.status === "not_found" ? "CNPJ não localizado" : "Consulta empresarial indisponível";
+    card.appendChild(heading);
+
+    const metrics = document.createElement("div");
+    metrics.className = "breach-metrics";
+    appendBreachMetric(metrics, "CNPJ", report.formatted_cnpj);
+    appendBreachMetric(metrics, "Situação", report.registration_status);
+    appendBreachMetric(metrics, "Tipo", report.branch_type);
+    appendBreachMetric(metrics, "Porte", report.company_size);
+    card.appendChild(metrics);
+
+    if (report.legal_name) {
+        const legalName = document.createElement("div");
+        legalName.className = "result-value";
+        legalName.textContent = report.legal_name;
+        card.appendChild(legalName);
+    }
+    const detail = document.createElement("p");
+    detail.className = "breach-message";
+    detail.textContent = report.message || "Consulta concluída.";
+    card.appendChild(detail);
+    resultsContainer.appendChild(card);
+
+    if (report.status !== "found") {
+        return;
+    }
+
+    const registration = document.createElement("article");
+    registration.className = "result-card";
+    const registrationTitle = document.createElement("div");
+    registrationTitle.className = "result-source";
+    registrationTitle.textContent = "Dados cadastrais";
+    registration.appendChild(registrationTitle);
+    const registrationText = document.createElement("div");
+    registrationText.className = "result-meta";
+    registrationText.textContent = [
+        report.legal_nature,
+        report.opening_date ? "Início: " + formatBreachDate(report.opening_date) : "",
+        report.status_date ? "Situação desde: " + formatBreachDate(report.status_date) : "",
+        Number.isFinite(report.share_capital) ? "Capital social: " + new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(report.share_capital) : ""
+    ].filter(Boolean).join(" · ");
+    registration.appendChild(registrationText);
+    resultsContainer.appendChild(registration);
+
+    const address = report.address || {};
+    const addressParts = [address.street, address.number, address.complement, address.neighborhood,
+        [address.city, address.state].filter(Boolean).join("/"), address.postal_code].filter(Boolean);
+    if (addressParts.length) {
+        const addressCard = document.createElement("article");
+        addressCard.className = "result-card";
+        const title = document.createElement("div");
+        title.className = "result-source";
+        title.textContent = "Endereço cadastral";
+        const value = document.createElement("div");
+        value.className = "result-value";
+        value.textContent = addressParts.join(" · ");
+        addressCard.appendChild(title);
+        addressCard.appendChild(value);
+        resultsContainer.appendChild(addressCard);
+    }
+
+    const activities = [report.primary_activity].concat(report.secondary_activities || []).filter(function (activity) {
+        return activity && (activity.code || activity.description);
+    });
+    if (activities.length) {
+        const activityCard = document.createElement("article");
+        activityCard.className = "result-card";
+        const title = document.createElement("div");
+        title.className = "result-source";
+        title.textContent = "Atividades econômicas";
+        activityCard.appendChild(title);
+        activities.forEach(function (activity, index) {
+            const item = document.createElement("div");
+            item.className = "result-meta";
+            item.textContent = (index === 0 ? "Principal · " : "Secundária · ") +
+                String(activity.code || "") + " · " + (activity.description || "Sem descrição");
+            activityCard.appendChild(item);
+        });
+        resultsContainer.appendChild(activityCard);
+    }
+
+    const privacy = document.createElement("div");
+    privacy.className = "breach-disclaimer";
+    privacy.textContent = "O relatório mantém apenas dados cadastrais empresariais. Emails, telefones e identificadores pessoais de sócios retornados pela fonte não são armazenados.";
+    resultsContainer.appendChild(privacy);
 }
 
 

@@ -125,6 +125,11 @@ func (o *Orchestrator) GetJob(id string) (*models.Job, bool) {
 		analysisCopy.MXHosts = append([]string(nil), job.EmailAnalysis.MXHosts...)
 		snapshot.EmailAnalysis = &analysisCopy
 	}
+	if job.CNPJReport != nil {
+		reportCopy := *job.CNPJReport
+		reportCopy.SecondaryActivities = append([]models.CNPJActivity(nil), job.CNPJReport.SecondaryActivities...)
+		snapshot.CNPJReport = &reportCopy
+	}
 	return &snapshot, true
 }
 
@@ -166,6 +171,7 @@ func (o *Orchestrator) runJob(jobID string) {
 		storedJob.Findings = findings
 		storedJob.BreachReport = extractBreachReport(results)
 		storedJob.EmailAnalysis = extractEmailAnalysis(results)
+		storedJob.CNPJReport = extractCNPJReport(results)
 		if target.Type == models.TargetPerson && target.Person != nil {
 			storedJob.Candidates = ResolvePeople(*target.Person, storedJob.Evidence)
 		}
@@ -471,6 +477,23 @@ func normalize(results []models.ModuleResult) []models.Finding {
 				}
 			}
 
+		case models.CNPJReport:
+			if data.Status != models.CNPJStatusFound {
+				continue
+			}
+			if data.LegalName != "" {
+				findings = append(findings, models.Finding{
+					Type: "legal_name", Value: data.LegalName, Sources: []string{r.Source},
+					Confidence: 1, FetchedAt: r.FetchedAt,
+				})
+			}
+			if data.TradeName != "" {
+				findings = append(findings, models.Finding{
+					Type: "trade_name", Value: data.TradeName, Sources: []string{r.Source},
+					Confidence: 1, FetchedAt: r.FetchedAt,
+				})
+			}
+
 		default:
 			// Fallback: fontes que ainda não têm parsing dedicado (ex:
 			// HTML bruto vindo do serviço Python) entram como "raw" até você
@@ -506,6 +529,17 @@ func extractEmailAnalysis(results []models.ModuleResult) *models.EmailAnalysis {
 		if analysis, ok := result.Data.(models.EmailAnalysis); ok {
 			copy := analysis
 			copy.MXHosts = append([]string(nil), analysis.MXHosts...)
+			return &copy
+		}
+	}
+	return nil
+}
+
+func extractCNPJReport(results []models.ModuleResult) *models.CNPJReport {
+	for _, result := range results {
+		if report, ok := result.Data.(models.CNPJReport); ok {
+			copy := report
+			copy.SecondaryActivities = append([]models.CNPJActivity(nil), report.SecondaryActivities...)
 			return &copy
 		}
 	}

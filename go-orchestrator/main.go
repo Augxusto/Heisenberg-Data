@@ -36,12 +36,13 @@ func main() {
 	gravatar := orchestrator.NewGravatarCollector(getEnv("GRAVATAR_API_KEY", ""))
 	githubEmail := orchestrator.NewGitHubEmailCollector(getEnv("GITHUB_TOKEN", ""))
 	openPGP := orchestrator.NewOpenPGPCollector()
+	brasilAPICNPJ := orchestrator.NewBrasilAPICNPJCollector()
 
 	orchConfig := orchestrator.DefaultConfig()
 	orchConfig.MaxConcurrentJobs = positiveIntEnv("JOB_MAX_CONCURRENT", orchConfig.MaxConcurrentJobs)
 	orchConfig.JobTTL = time.Duration(positiveIntEnv("JOB_TTL_MINUTES", int(orchConfig.JobTTL/time.Minute))) * time.Minute
 	orchConfig.JobTimeout = time.Duration(positiveIntEnv("JOB_TIMEOUT_SECONDS", int(orchConfig.JobTimeout/time.Second))) * time.Second
-	orch := orchestrator.NewWithConfig(orchConfig, crtSh, certspotter, usernameRecon, githubPeople, searxngPeople, wikidataPeople, xposedOrNot, emailAnalysis, gravatar, githubEmail, openPGP)
+	orch := orchestrator.NewWithConfig(orchConfig, crtSh, certspotter, usernameRecon, githubPeople, searxngPeople, wikidataPeople, xposedOrNot, emailAnalysis, gravatar, githubEmail, openPGP, brasilAPICNPJ)
 	apiKey := getEnv("API_KEY", "")
 	if err := validateProductionConfig(apiKey); err != nil {
 		log.Fatal(err)
@@ -215,6 +216,7 @@ func handleStatus(orch *orchestrator.Orchestrator) http.HandlerFunc {
 			"candidates":     job.Candidates,
 			"breach_report":  job.BreachReport,
 			"email_analysis": job.EmailAnalysis,
+			"cnpj_report":    job.CNPJReport,
 			"updated_at":     job.UpdatedAt,
 		})
 	}
