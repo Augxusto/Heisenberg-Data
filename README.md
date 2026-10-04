@@ -1,52 +1,153 @@
 # Heisenberg Data
 
-Heisenberg Data é um projeto pessoal de OSINT para consultar fontes públicas, normalizar resultados e apresentar evidências de forma auditável. O sistema possui buscas por username e domínio e um MVP de busca por nome com contexto para desambiguar homônimos.
+Heisenberg Data é uma plataforma pessoal de OSINT para consultar fontes públicas, preservar a origem de cada evidência e apresentar possíveis correspondências sem tratá-las como prova automática de identidade.
 
-> Use somente para finalidades legítimas e sobre dados que possam ser consultados legalmente. Um resultado indica uma possível correspondência, não prova que duas identidades pertencem à mesma pessoa.
+> Use somente para finalidades legítimas, com autorização quando necessária e respeitando a legislação, os termos das fontes e os direitos dos titulares. Um resultado indica uma possível correspondência e sempre deve ser revisado por uma pessoa.
 
-## Recursos
+## Estado atual
 
-- Busca de usernames em redes sociais, plataformas técnicas e comunidades.
-- Validação de perfis para reduzir falsos positivos e páginas de erro com HTTP 200.
-- Enumeração de subdomínios por Certificate Transparency (`crt.sh` e Certspotter).
-- Busca de pessoas pela API oficial do GitHub.
-- Descoberta web gratuita por uma instância própria do SearXNG.
-- Busca de pessoas públicas no Wikidata, confirmando itens do tipo pessoa.
-- Consulta opcional de exposição de emails no Have I Been Pwned por k-anonimato.
-- Aba de vazamentos separada de identidade e reputação, sem armazenar credenciais.
-- Contexto opcional de cidade, região, empresa e usernames conhecidos.
-- Agrupamento de evidências em candidatos com score explicável e contradições.
-- Resultados e progresso exibidos conforme as fontes terminam.
-- Cache temporário por consulta e controle de ritmo por fonte.
-- API key opcional e limite de criação de investigações por IP.
+| Entrada | Implementação atual | Resultado |
+| --- | --- | --- |
+| `@username` ou identificador simples | Consulta concorrente em 63 plataformas públicas | Perfis confirmados, ausentes, não confirmados, bloqueados ou com erro |
+| Domínio ou URL | Certificate Transparency via crt.sh e CertSpotter | Hosts e subdomínios normalizados e deduplicados |
+| Nome completo | GitHub, Wikidata e busca web pela instância própria do SearXNG | Candidatos, evidências, score explicável e contradições |
+| Email | Consulta de exposição conhecida no XposedOrNot | Aba independente de vazamentos com nomes, datas e classes de dados quando disponíveis |
+| CPF | Reconhecimento do formato na interface | Collector ainda não implementado |
+| CNPJ | Reconhecimento do formato na interface | Collector ainda não implementado |
 
-As entradas de CPF e CNPJ ainda são somente reconhecidas pela interface; não há collectors específicos para elas nesta versão. A consulta de email cobre exposição conhecida no Have I Been Pwned quando uma chave da API é configurada.
+## Funcionalidades implementadas
+
+### Busca por username
+
+- Consulta 63 plataformas em paralelo, com limite de oito requisições HTTP diretas e duas requisições pelo serviço de scraping.
+- Analisa status HTTP, redirecionamentos, título, `h1` e metadados de identidade para reduzir falsos positivos.
+- Reconhece páginas inexistentes, páginas de login, bloqueios, CAPTCHA e respostas inconclusivas.
+- Exibe o progresso de cada plataforma enquanto a investigação ainda está em execução.
+- Classifica cada tentativa como `found`, `not_found`, `unconfirmed`, `blocked` ou `error`.
+- Só transforma perfis confirmados em achados do relatório.
+
+Plataformas consultadas:
+
+- Desenvolvimento e dados: GitHub, GitLab, Dev.to, Codeberg, Bitbucket, Docker Hub, npm, PyPI, Replit, Kaggle, Hugging Face, LeetCode, SourceForge, Launchpad, Gitee, CodePen e HackerOne.
+- Redes e comunidades: Reddit, HackerNews, LinkedIn, Instagram, TikTok, X, Facebook, Threads, Snapchat, Tumblr, Telegram, VK, Quora, Twitch e Pinterest.
+- Publicação e páginas pessoais: Medium, Wattpad, Hashnode, Product Hunt, About.me, Linktree, Patreon, Ko-fi e Buy Me a Coffee.
+- Portfólio, vídeo e música: YouTube, Flickr, Unsplash, Behance, Dribbble, DeviantArt, ArtStation, 500px, SoundCloud, Bandcamp, Mixcloud, Last.fm e Vimeo.
+- Profissional e finanças: Freelancer, Fiverr e TradingView.
+- Jogos e entretenimento: Letterboxd, Steam, Chess.com, Lichess e Speedrun.com.
+- Identidade: Keybase.
+
+### Busca por domínio
+
+- Aceita domínio nu ou URL e extrai o hostname pesquisável.
+- Consulta `crt.sh` em JSON e a API pública de emissões do CertSpotter.
+- Extrai nomes DNS dos certificados, inclusive valores multilinha.
+- Normaliza para minúsculas e remove duplicatas.
+- Mantém as duas fontes independentes para reduzir a dependência de um único serviço.
+
+### Busca por pessoa
+
+- Aceita nome completo e contexto opcional de cidade, estado, país, organização, usernames, domínios e URLs conhecidas.
+- Gera variantes controladas do nome, removendo acentos e partículas quando útil.
+- Consulta a API oficial do GitHub e enriquece os três melhores perfis com nome, bio, localização, empresa, username e site.
+- Consulta a API do Wikidata e mantém somente entidades confirmadas como seres humanos (`P31 = Q5`).
+- Executa até duas consultas por pessoa na instância própria do SearXNG, com busca segura ativada.
+- Canonicaliza URLs e elimina evidências duplicadas.
+- Agrupa evidências por URL, username ou combinação forte de nome com cidade/organização.
+- Calcula score explicável usando similaridade do nome, confiabilidade da fonte, cidade, organização, username, domínio, URL conhecida e corroboração entre fontes.
+- Registra contradições explícitas, como localização incompatível.
+- Mantém cache em memória por 20 minutos e aplica espaçamento entre chamadas externas.
+
+O score é heurístico e serve para ordenar candidatos. Não é uma confirmação automática de identidade.
+
+### Pesquisa de exposição de email
+
+- Valida sintaticamente o endereço antes de iniciar o collector.
+- Consulta gratuitamente `GET /v1/check-email/{email}` do XposedOrNot, sem chave de API.
+- Usa `GET /v1/breaches` para enriquecer os nomes encontrados com domínio, data do incidente, data de inclusão, classes de dados e indicadores de verificação.
+- Mantém o catálogo público em cache por seis horas para poupar a cota gratuita.
+- Detecta classes relacionadas a senhas sem solicitar ou armazenar senhas, hashes ou conteúdo vazado.
+- Oculta classes adicionais quando a fonte marca um incidente como sensível.
+- Mantém vazamentos em uma aba separada de identidade e reputação.
+- Trata HTTP `404` como ausência de resultado e HTTP `429` como limite gratuito atingido.
+
+O XposedOrNot recebe o email completo na URL. Use essa consulta somente para emails próprios ou expressamente autorizados. Um resultado positivo indica exposição histórica conhecida; não representa má reputação e não confirma que a senha atual ainda esteja comprometida.
+
+### Orquestração e interface
+
+- Jobs assíncronos com identificador UUID e timeout geral de três minutos.
+- Collectors compatíveis executados concorrentemente.
+- Polling da interface a cada 1,5 segundo, com progresso e resultados parciais.
+- Normalização, deduplicação e correlação antes do relatório final.
+- Paginação visual em lotes para evitar renderizações excessivas.
+- Layout responsivo e acessível, com abas e estados de resultado.
+- API key opcional para proteger a instalação e rate limit por IP apenas na criação de investigações.
+- CORS configurável e endpoint público de saúde.
+
+## Fontes e APIs
+
+| Fonte | Uso | Autenticação | Endpoint principal |
+| --- | --- | --- | --- |
+| GitHub REST API | Busca e enriquecimento de pessoas | Token opcional | `/search/users` e `/users/{login}` |
+| Wikidata Action API | Busca de pessoas públicas e validação `Q5` | Não | `wbsearchentities` e `wbgetentities` |
+| SearXNG próprio | Busca web por nome e contexto | Não, rede interna | `/search?format=json` |
+| crt.sh | Certificate Transparency | Não | `/?q=%.dominio&output=json` |
+| CertSpotter API v1 | Certificate Transparency | Não no uso básico | `/v1/issuances` |
+| XposedOrNot API v1 | Exposição conhecida de emails e catálogo de incidentes | Não no uso pessoal de baixo volume | `/v1/check-email/{email}` e `/v1/breaches` |
+| Sites públicos de perfil | Verificação de usernames | Conforme cada plataforma | URLs públicas dos perfis |
+
+Fontes externas podem mudar formato, limitar requisições ou bloquear automação. O projeto representa esses casos como erro, bloqueio ou resultado não confirmado, em vez de assumir que o perfil existe.
+
+Na modalidade gratuita, o XposedOrNot documenta limites por IP e por endpoint. Para `check-email`, os limites atuais são duas chamadas por segundo, 25 por hora e 100 por dia; HTTP `429` deve ser respeitado até a janela ser renovada.
+
+## Tecnologias
+
+| Camada | Tecnologias | Responsabilidade |
+| --- | --- | --- |
+| Frontend | HTML5, CSS3 e JavaScript sem framework | Validação inicial, polling, progresso, abas e apresentação dos resultados |
+| Orquestrador | Go 1.22, `net/http`, goroutines e `github.com/google/uuid` | API, jobs, collectors, concorrência, normalização, cache e score |
+| Serviço de scraping | Python 3.12, FastAPI, Uvicorn, HTTPX, Beautiful Soup e Pydantic | Fetch HTTP, redirecionamentos e seleção opcional de elementos HTML |
+| Busca web | SearXNG | Metabusca própria com saída JSON e `safe_search = 1` |
+| Infraestrutura | Docker e Docker Compose | Build, rede interna e execução dos três serviços |
+
+Os modos `fast`, `stealthy` e `dynamic` existem no contrato do scraper, mas atualmente usam o mesmo cliente HTTP. Ainda não existe navegador completo com execução de JavaScript.
 
 ## Arquitetura
 
 ```text
-Interface web
-    |
-    v
-Orquestrador Go (:8080)
-    |-- roteamento por tipo de alvo
-    |-- collectors concorrentes
-    |-- normalização e deduplicação
-    |-- resolução de identidade e score
-    |
-    +--> Fontes públicas: GitHub, Wikidata, SearXNG, crt.sh, Certspotter, HIBP
-    |
-    +--> Serviço Python HTTP (:8000, uso interno)
+Interface web estática
+        |
+        | POST /investigate + polling de status
+        v
+Orquestrador Go :8080
+        |-- jobs em memória e timeout
+        |-- roteamento por tipo de alvo
+        |-- collectors concorrentes
+        |-- normalização, deduplicação e score
+        |
+        |-- GitHub / Wikidata / crt.sh / CertSpotter / XposedOrNot
+        |-- SearXNG :8080 (somente rede Docker)
+        `-- Scraper Python :8000
+                `-- HTTPX + Beautiful Soup
 ```
 
-- `go-orchestrator/`: API HTTP, jobs assíncronos, collectors e correlação.
-- `python-service/`: microserviço HTTP leve baseado em FastAPI, HTTPX e Beautiful Soup.
-- `index.html`, `script.js` e `style.css`: interface web estática.
+## Estrutura do projeto
 
-## Requisitos
-
-- Docker com Docker Compose; ou
-- Go 1.22+ e Python 3.11+ para execução manual.
+```text
+.
+|-- index.html                 Interface principal
+|-- script.js                  Detecção de entrada, API, polling e renderização
+|-- style.css                  Tema e layout responsivo
+|-- docker-compose.yml         Serviços e rede local
+|-- go-orchestrator/
+|   |-- main.go                API HTTP e configuração dos collectors
+|   `-- internal/
+|       |-- middleware/        API key e rate limit
+|       |-- models/            Tipos de jobs, evidências e relatórios
+|       |-- orchestrator/      Collectors, correlação e score
+|       `-- scraper/           Cliente do serviço Python
+|-- python-service/            Microserviço FastAPI de fetch
+`-- searxng/settings.yml       Configuração da metabusca
+```
 
 ## Configuração
 
@@ -55,31 +156,27 @@ Copie `.env.example` para `.env` e ajuste os valores:
 ```env
 API_KEY=troque-por-uma-chave-longa-e-aleatoria
 GITHUB_TOKEN=
-HIBP_API_KEY=
-HIBP_USER_AGENT=Heisenberg-Data/1.0
 CORS_ALLOW_ORIGIN=http://localhost:5500,http://127.0.0.1:5500,null
 RATE_LIMIT_REQUESTS=10
 RATE_LIMIT_WINDOW_SECONDS=60
 ```
 
-Variáveis disponíveis:
-
 | Variável | Obrigatória | Finalidade |
 | --- | --- | --- |
-| `API_KEY` | Em produção | Protege a API pelo header `X-API-Key`. |
-| `GITHUB_TOKEN` | Não | Aumenta a cota da API do GitHub. |
-| `HIBP_API_KEY` | Para vazamentos | Habilita a consulta de exposição de emails no Have I Been Pwned. |
-| `HIBP_USER_AGENT` | Para vazamentos | Identifica corretamente esta aplicação nas chamadas ao HIBP. |
-| `SEARXNG_URL` | Não | Endereço da instância SearXNG; o Docker Compose configura automaticamente. |
-| `SCRAPER_SERVICE_URL` | Não | URL interna do serviço Python. |
-| `CORS_ALLOW_ORIGIN` | Em produção | Lista de origens autorizadas, separadas por vírgula. Em produção, mantenha somente o domínio real. |
-| `RATE_LIMIT_REQUESTS` | Não | Novas investigações permitidas por janela e IP. |
-| `RATE_LIMIT_WINDOW_SECONDS` | Não | Tamanho da janela do rate limit. |
-| `LISTEN_ADDR` | Não | Endereço do orquestrador; padrão `:8080`. |
+| `API_KEY` | Em produção | Protege a API com o header `X-API-Key` |
+| `GITHUB_TOKEN` | Não | Aumenta a cota da API oficial do GitHub |
+| `SEARXNG_URL` | Não no Docker | Endereço da instância SearXNG |
+| `SCRAPER_SERVICE_URL` | Não no Docker | Endereço interno do serviço Python |
+| `CORS_ALLOW_ORIGIN` | Em produção | Lista de origens permitidas, separadas por vírgula |
+| `RATE_LIMIT_REQUESTS` | Não | Número de novas investigações por janela e IP; padrão `10` |
+| `RATE_LIMIT_WINDOW_SECONDS` | Não | Duração da janela do rate limit; padrão `60` |
+| `LISTEN_ADDR` | Não | Endereço do orquestrador; padrão `:8080` |
 
-Nunca coloque tokens reais no repositório ou no JavaScript do frontend.
+O XposedOrNot não exige chave para as consultas usadas atualmente. Nunca coloque tokens reais no repositório ou no JavaScript do frontend.
 
-## Executando com Docker
+## Execução
+
+Requisitos: Docker com Docker Compose, ou Go 1.22+ e Python 3.12+ para execução manual.
 
 ```bash
 docker compose up --build
@@ -88,40 +185,15 @@ docker compose up --build
 Serviços:
 
 - Orquestrador: `http://localhost:8080`
-- Saúde da API: `http://localhost:8080/health`
-- Scraper: `http://localhost:8000` — deve ficar restrito à rede interna em produção.
-- SearXNG: disponível apenas na rede interna do Docker; não precisa de chave nem cartão.
+- Saúde do orquestrador: `http://localhost:8080/health`
+- Scraper: `http://localhost:8000`, exposto apenas para desenvolvimento
+- SearXNG: somente na rede interna do Docker
 
-O frontend é estático. Durante o desenvolvimento, sirva a raiz do projeto com um servidor HTTP e abra o endereço correspondente no navegador.
-Se `API_KEY` estiver configurada, a interface solicitará a chave na primeira requisição e a manterá apenas durante a sessão do navegador.
+O frontend é estático. Durante o desenvolvimento, sirva a raiz do projeto por HTTP e abra o endereço correspondente no navegador. Se `API_KEY` estiver configurada, a interface pedirá a chave na primeira requisição e a manterá somente no `sessionStorage` daquela aba.
 
 ## Uso da API
 
-### Criar uma busca por nome
-
-```bash
-curl -X POST http://localhost:8080/investigate \
-  -H "Content-Type: application/json" \
-  -H "X-API-Key: SUA_CHAVE" \
-  -d '{
-    "target": "João Augusto da Silva",
-    "target_type": "name",
-    "context": {
-      "full_name": "João Augusto da Silva",
-      "city": "São Paulo",
-      "organization": "Empresa Exemplo",
-      "usernames": ["joaoasilva"]
-    }
-  }'
-```
-
-O retorno inicial contém o identificador do job:
-
-```json
-{"job_id":"..."}
-```
-
-### Buscar username
+### Criar uma investigação
 
 ```bash
 curl -X POST http://localhost:8080/investigate \
@@ -130,99 +202,129 @@ curl -X POST http://localhost:8080/investigate \
   -d '{"target":"@usuario","target_type":"username"}'
 ```
 
-O formato antigo `{"target":"@usuario"}` continua funcionando; o backend infere o tipo.
+O retorno inicial contém o ID do job:
 
-### Buscar domínio
-
-```bash
-curl -X POST http://localhost:8080/investigate \
-  -H "Content-Type: application/json" \
-  -H "X-API-Key: SUA_CHAVE" \
-  -d '{"target":"example.com","target_type":"url"}'
+```json
+{"job_id":"..."}
 ```
 
-### Consultar exposição conhecida de um email
+Tipos aceitos:
 
-```bash
-curl -X POST http://localhost:8080/investigate \
-  -H "Content-Type: application/json" \
-  -H "X-API-Key: SUA_CHAVE" \
-  -d '{"target":"email-autorizado@example.com","target_type":"email"}'
+```json
+{"target":"example.com","target_type":"url"}
 ```
 
-A consulta usa o endpoint por faixa do HIBP: somente os seis primeiros caracteres do SHA-1 normalizado são enviados. Os resultados que não correspondem ao email consultado são descartados imediatamente. O relatório guarda apenas nomes e metadados públicos dos incidentes; senhas, hashes de senha e conteúdo vazado não são solicitados nem armazenados.
+```json
+{"target":"email-autorizado@example.com","target_type":"email"}
+```
 
-Um resultado positivo indica exposição histórica conhecida. Ele não reduz score de identidade, não representa má reputação do titular e não confirma que a senha atual esteja comprometida.
+```json
+{
+  "target": "João Augusto da Silva",
+  "target_type": "name",
+  "context": {
+    "full_name": "João Augusto da Silva",
+    "city": "São Paulo",
+    "organization": "Empresa Exemplo",
+    "usernames": ["joaoasilva"]
+  }
+}
+```
 
-### Acompanhar progresso
+### Acompanhar e obter o relatório
 
 ```bash
 curl -H "X-API-Key: SUA_CHAVE" \
   http://localhost:8080/investigate/JOB_ID/status
 ```
 
-### Obter relatório final
-
 ```bash
 curl -H "X-API-Key: SUA_CHAVE" \
   http://localhost:8080/investigate/JOB_ID/report
 ```
 
-## Como funciona a busca por nome
+O polling de status não consome a cota de criação de investigações.
 
-1. O nome original é preservado e são geradas no máximo cinco variantes controladas.
-2. Somente collectors compatíveis com pessoas são executados.
-3. Cada fonte retorna evidências, e não uma conclusão de identidade.
-4. URLs são canonicalizadas e evidências duplicadas são removidas.
-5. Evidências são agrupadas em candidatos quando há sinais suficientes.
-6. O score central considera nome, cidade, empresa, username, domínio, confiabilidade da fonte e corroboração.
-7. Divergências explícitas, como uma cidade incompatível, aparecem como contradições e reduzem o score.
-
-Scores são heurísticos. Sempre confira as URLs e os trechos apresentados antes de tirar conclusões.
-
-## Testes
-
-Com Go instalado:
+## Testes e validação
 
 ```bash
 cd go-orchestrator
 go test ./...
 ```
 
-O build do serviço também pode ser validado com:
-
 ```bash
+node --check script.js
+docker compose config --quiet
 docker compose build orchestrator
 ```
 
-## Segurança antes de publicar
+Os testes cobrem rate limiting, CORS, validação de contexto, geração de variantes, correlação de pessoas, classificação de usernames, collectors de domínio, GitHub, SearXNG, Wikidata e XposedOrNot.
 
-Não publique a configuração de desenvolvimento diretamente na internet. Antes de colocar o projeto em produção:
+## Segurança, privacidade e uso responsável
 
-- Configure `API_KEY` e uma origem CORS específica.
-- Mantenha o serviço Python inacessível pela internet; ele recebe URLs e pode se tornar um vetor de SSRF se ficar aberto.
-- Coloque a aplicação atrás de HTTPS e de um proxy reverso confiável.
-- Não confie indiscriminadamente em `X-Forwarded-For`; aceite-o somente do seu proxy.
-- Use limites globais de concorrência, timeout e tamanho de resposta.
-- Defina expiração para jobs, relatórios e dados brutos.
-- Evite armazenar ou exibir dados sensíveis que não sejam necessários.
-- Consulte vazamentos somente para emails próprios ou expressamente autorizados.
-- Registre auditoria sem gravar tokens, documentos ou payloads completos.
-- Revise robots.txt, termos de uso e a base legal aplicável antes de adicionar uma fonte.
+- Consulte somente dados públicos e necessários para uma finalidade legítima.
+- Restrinja pesquisas de email a endereços próprios ou autorizados.
+- Não use score heurístico como decisão automática contra uma pessoa.
+- Não armazene credenciais, conteúdo vazado ou dados excessivos.
+- Configure `API_KEY`, HTTPS e uma origem CORS específica antes de publicar.
+- Mantenha o serviço Python e o SearXNG fora da internet pública.
+- O scraper aceita URLs e pode virar vetor de SSRF se for exposto sem uma política de destinos.
+- Confie em `X-Forwarded-For` somente quando a API estiver atrás de um proxy controlado.
+- Adicione TTL aos relatórios e trilha de auditoria antes de uso multiusuário.
+- Revise os termos de cada fonte, `robots.txt` e a base legal aplicável.
 
 ## Limitações atuais
 
-- O estado dos jobs e o cache ficam em memória e são perdidos ao reiniciar.
-- A busca geral depende dos mecanismos públicos consultados pelo SearXNG; eles podem limitar requisições ou variar os resultados.
-- Não existe autenticação por usuário, apenas uma API key compartilhada.
-- O score precisa ser calibrado com um conjunto de casos reais e homônimos conhecidos.
-- Algumas plataformas bloqueiam automação e podem retornar resultado `blocked` ou `unconfirmed`.
-- A imagem Docker padrão usa somente HTTP, inclusive nos modos `stealthy` e `dynamic`. Sites que exigem JavaScript precisarão de um perfil separado com browser completo.
+- Jobs, caches e relatórios ficam apenas em memória e são perdidos no reinício.
+- A aplicação usa uma API key compartilhada; não há contas, papéis ou isolamento por usuário.
+- Não há limite global de jobs simultâneos nem fila persistente.
+- O rate limit local usa janela fixa por IP e confia diretamente em `X-Forwarded-For`.
+- A classificação de perfis depende do HTML público e pode ficar desatualizada quando uma plataforma muda.
+- Os modos avançados do scraper ainda não executam JavaScript nem resolvem desafios anti-bot.
+- O score de identidade ainda precisa ser calibrado com um conjunto de referência e métricas de falsos positivos.
+- XposedOrNot envia o email completo e possui cotas gratuitas por IP.
+- CPF e CNPJ ainda não possuem collectors.
 
-## Próximos passos
+## Roadmap
 
-- Adicionar fontes brasileiras que forneçam acesso oficial e permitido.
-- Generalizar os eventos progressivos para mostrar cada evidência no instante em que chega.
-- Medir precisão, falsos positivos, cobertura, latência e custo por consulta.
-- Persistir jobs com TTL e aplicar limites globais de concorrência.
-- Adicionar autenticação por usuário e trilha de auditoria.
+### Email
+
+- Preservar endereço original e separar normalização de consulta, transporte e comparação.
+- Validar domínio com MX, fallback A/AAAA e null MX, sem sondagem SMTP.
+- Classificar provedores gratuitos, domínios corporativos, descartáveis, aliases, relays e contas funcionais.
+- Adicionar collectors opcionais de Gravatar, GitHub, OpenPGP e busca web autorizada.
+- Criar pivôs controlados de local-part para username e de domínio corporativo para CT, com profundidade e orçamento.
+
+### CNPJ
+
+- Validação local de formato e dígitos verificadores.
+- Integração com dados abertos oficiais da Receita Federal e adapters opcionais de APIs públicas permitidas.
+- Exibição de situação cadastral, nome empresarial, nomes fantasia, CNAEs, município e estabelecimentos.
+- Pivôs controlados para domínio institucional, Certificate Transparency e presença pública da organização.
+- Registro de origem e data de atualização de cada campo.
+
+### CPF
+
+- Validação local de formato e dígitos verificadores, sem consultar a rede.
+- Fluxo separado e explicitamente autorizado para evitar enumeração ou enriquecimento indevido de pessoas.
+- Integração somente com provedores oficiais ou contratados que permitam a finalidade declarada.
+- Mascaramento por padrão, auditoria e retenção mínima.
+- O projeto não terá brute force, geração de CPFs nem descoberta automática de identidade a partir do número.
+
+### Pipeline e dados
+
+- Sub-jobs com profundidade máxima, orçamento por investigação e deduplicação global.
+- Separação formal entre evidência observada, verificada, corroborada, derivada e contraditória.
+- Scores distintos para associação email-conta e conta-pessoa.
+- Persistência com PostgreSQL e cache/fila com Redis, ambos com TTL.
+- Criptografia de campos sensíveis e HMAC para deduplicação interna de emails.
+- Exportação de relatório com proveniência, timestamps e versão das regras.
+
+### Produto e infraestrutura
+
+- Autenticação individual, papéis, cotas e trilha de auditoria.
+- Fila de workers, limite global de concorrência e circuit breakers por fonte.
+- Browser isolado com Playwright para fontes que realmente exigem JavaScript.
+- Métricas de cobertura, precisão, falsos positivos, latência e custo por collector.
+- Testes end-to-end da interface e observabilidade com logs estruturados.
+- Política de retenção, exclusão por investigação e atendimento aos direitos do titular.
