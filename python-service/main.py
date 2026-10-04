@@ -1,8 +1,8 @@
 """
-Microserviço de scraping para o pipeline de OSINT.
+Microserviço HTTP para o pipeline de OSINT.
 
-Responsabilidade única: receber uma URL + modo de fetch, usar o Scrapling
-pra buscar o conteúdo (com bypass de anti-bot quando necessário) e devolver
+Responsabilidade única: receber uma URL + modo de fetch, buscar o conteúdo
+com headers de navegador e devolver
 HTML/texto bruto em JSON. Toda a lógica de orquestração, dedup e correlação
 fica no lado Go — esse serviço não decide nada, só busca e devolve dados.
 """
@@ -10,22 +10,10 @@ fica no lado Go — esse serviço não decide nada, só busca e devolve dados.
 from enum import Enum
 from typing import Optional
 
+import httpx
+from bs4 import BeautifulSoup
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
-
-from scrapling.fetchers import Fetcher, StealthyFetcher
-
-# O nome da classe de fetcher "dinâmico" (browser completo) mudou entre
-# versões do Scrapling (era PlayWrightFetcher em algumas, DynamicFetcher em
-# outras). Tenta os nomes conhecidos e cai pro StealthyFetcher se nenhum
-# existir -- assim o serviço nunca quebra por causa dessa diferença de API.
-try:
-    from scrapling.fetchers import DynamicFetcher
-except ImportError:
-    try:
-        from scrapling.fetchers import PlayWrightFetcher as DynamicFetcher
-    except ImportError:
-        DynamicFetcher = StealthyFetcher
 
 app = FastAPI(title="osint-scraper", version="0.1.0")
 
@@ -70,7 +58,7 @@ async def health():
 @app.post("/scrape", response_model=ScrapeResponse)
 def scrape(req: ScrapeRequest):
     try:
-        page = _fetch(req)
+        response = _fetch(req)
     except Exception as exc:
         # Não derruba o serviço por causa de um alvo problemático -- devolve
         # erro estruturado pro orquestrador Go decidir o que fazer (retry,
@@ -79,44 +67,29 @@ def scrape(req: ScrapeRequest):
 
     result = ScrapeResponse(
         url=req.url,
-        status=page.status,
+        status=response.status_code,
         mode=req.mode,
     )
 
     if req.css_selector:
-        result.matched_elements = page.css(req.css_selector).getall()
+        document = BeautifulSoup(response.text, "html.parser")
+        result.matched_elements = [str(element) for element in document.select(req.css_selector)[:100]]
     else:
-        result.html = page.body
+        result.html = response.text[:2_000_000]
 
     return result
 
 
 def _fetch(req: ScrapeRequest):
-    """Despacha pro fetcher certo conforme o modo pedido."""
-    if req.mode == FetchMode.FAST:
-        return Fetcher.get(
-            req.url,
-            stealthy_headers=True,
-            timeout=req.timeout_seconds,
-        )
-
-    if req.mode == FetchMode.STEALTHY:
-        return StealthyFetcher.fetch(
-            req.url,
-            headless=True,
-            network_idle=True,
-            block_images=True,
-            disable_ads=True,
-            timeout=req.timeout_seconds * 1000,
-        )
-
-    if req.mode == FetchMode.DYNAMIC:
-        return DynamicFetcher.fetch(
-            req.url,
-            headless=True,
-            network_idle=True,
-            block_images=True,
-            timeout=req.timeout_seconds * 1000,
-        )
-
-    raise ValueError(f"modo de fetch desconhecido: {req.mode}")
+    """Busca por HTTP; os modos são mantidos por compatibilidade da API."""
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) "
+            "Chrome/124.0.0.0 Safari/537.36"
+        ),
+        "Accept": "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
+        "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.7",
+    }
+    with httpx.Client(follow_redirects=True, timeout=req.timeout_seconds, headers=headers) as client:
+        return client.get(req.url)

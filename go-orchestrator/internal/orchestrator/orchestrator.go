@@ -21,12 +21,13 @@ import (
 // cada uma busca os dados -- só chama Collect e espera um ModuleResult.
 type Collector interface {
 	Name() string
-	Collect(ctx context.Context, target string) models.ModuleResult
+	Supports(models.TargetType) bool
+	Collect(ctx context.Context, target models.Target) models.ModuleResult
 }
 
 type progressiveUsernameCollector interface {
 	Collector
-	CollectWithProgress(context.Context, string, func(models.UsernameProfile, int)) models.ModuleResult
+	CollectWithProgress(context.Context, models.Target, func(models.UsernameProfile, int)) models.ModuleResult
 }
 
 type Orchestrator struct {
@@ -44,13 +45,15 @@ func New(collectors ...Collector) *Orchestrator {
 
 // StartJob cria o job, devolve o ID na hora, e roda os coletores em
 // background -- o front consulta o progresso via GetJob.
-func (o *Orchestrator) StartJob(target string) *models.Job {
+func (o *Orchestrator) StartJob(target models.Target) *models.Job {
 	job := &models.Job{
-		ID:        uuid.NewString(),
-		Target:    target,
-		Status:    models.StatusPending,
-		CreatedAt: time.Now(),
-		UpdatedAt: time.Now(),
+		ID:         uuid.NewString(),
+		Target:     target.Value,
+		TargetType: target.Type,
+		Person:     target.Person,
+		Status:     models.StatusPending,
+		CreatedAt:  time.Now(),
+		UpdatedAt:  time.Now(),
 	}
 
 	o.mu.Lock()
@@ -74,6 +77,8 @@ func (o *Orchestrator) GetJob(id string) (*models.Job, bool) {
 	snapshot := *job
 	snapshot.Raw = append([]models.ModuleResult(nil), job.Raw...)
 	snapshot.Findings = append([]models.Finding(nil), job.Findings...)
+	snapshot.Evidence = append([]models.Evidence(nil), job.Evidence...)
+	snapshot.Candidates = append([]models.PersonCandidate(nil), job.Candidates...)
 	return &snapshot, true
 }
 
@@ -88,7 +93,8 @@ func (o *Orchestrator) runJob(jobID string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 
-	results := o.collectAll(ctx, job.Target, jobID)
+	target := models.Target{Type: job.TargetType, Value: job.Target, Person: job.Person}
+	results := o.collectAll(ctx, target, jobID)
 
 	findings := normalize(results)
 	findings = deduplicate(findings)
@@ -98,6 +104,9 @@ func (o *Orchestrator) runJob(jobID string) {
 	if storedJob, exists := o.jobs[jobID]; exists {
 		storedJob.Raw = results
 		storedJob.Findings = findings
+		if target.Type == models.TargetPerson && target.Person != nil {
+			storedJob.Candidates = ResolvePeople(*target.Person, storedJob.Evidence)
+		}
 		storedJob.Status = models.StatusDone
 		storedJob.UpdatedAt = time.Now()
 	}
@@ -106,11 +115,20 @@ func (o *Orchestrator) runJob(jobID string) {
 
 // collectAll dispara todos os coletores concorrentemente e junta os
 // resultados. Um coletor lento ou com erro não trava os outros.
-func (o *Orchestrator) collectAll(ctx context.Context, target, jobID string) []models.ModuleResult {
+func (o *Orchestrator) collectAll(ctx context.Context, target models.Target, jobID string) []models.ModuleResult {
 	var wg sync.WaitGroup
-	resultsCh := make(chan models.ModuleResult, len(o.collectors))
+	active := make([]Collector, 0, len(o.collectors))
+	for _, collector := range o.collectors {
+		if collector.Supports(target.Type) {
+			active = append(active, collector)
+		}
+	}
+	resultsCh := make(chan models.ModuleResult, len(active))
+	if target.Type != models.TargetUsername && target.Type != models.TargetIdentifier {
+		o.setProgressTotal(jobID, len(active))
+	}
 
-	for _, c := range o.collectors {
+	for _, c := range active {
 		wg.Add(1)
 		go func(c Collector) {
 			defer wg.Done()
@@ -135,8 +153,60 @@ func (o *Orchestrator) collectAll(ctx context.Context, target, jobID string) []m
 	var results []models.ModuleResult
 	for r := range resultsCh {
 		results = append(results, r)
+		if target.Type == models.TargetPerson {
+			o.recordPersonResult(jobID, r)
+		} else if target.Type != models.TargetUsername && target.Type != models.TargetIdentifier {
+			o.recordCollectorProgress(jobID, r)
+		}
 	}
 	return results
+}
+
+func (o *Orchestrator) setProgressTotal(jobID string, total int) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if job, ok := o.jobs[jobID]; ok {
+		job.Progress.Total = total
+		job.UpdatedAt = time.Now()
+	}
+}
+
+func (o *Orchestrator) recordCollectorProgress(jobID string, result models.ModuleResult) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	job, ok := o.jobs[jobID]
+	if !ok {
+		return
+	}
+	job.Progress.Checked++
+	if result.Error != "" {
+		job.Progress.Errors++
+	}
+	job.UpdatedAt = time.Now()
+}
+
+func (o *Orchestrator) recordPersonResult(jobID string, result models.ModuleResult) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	job, ok := o.jobs[jobID]
+	if !ok {
+		return
+	}
+	job.Raw = append(job.Raw, result)
+	job.Progress.Checked++
+	if result.Error != "" {
+		job.Progress.Errors++
+	} else if evidence, ok := result.Data.([]models.Evidence); ok {
+		job.Evidence = deduplicateEvidence(append(job.Evidence, evidence...))
+		job.Progress.Found = len(job.Evidence)
+		if job.Person != nil {
+			job.Candidates = ResolvePeople(*job.Person, job.Evidence)
+		}
+		if len(evidence) == 0 {
+			job.Progress.NotFound++
+		}
+	}
+	job.UpdatedAt = time.Now()
 }
 
 func (o *Orchestrator) recordUsernameProgress(jobID, source string, profile models.UsernameProfile, total int) {
@@ -218,7 +288,7 @@ func normalize(results []models.ModuleResult) []models.Finding {
 
 		default:
 			// Fallback: fontes que ainda não têm parsing dedicado (ex:
-			// HTML bruto vindo do Scrapling) entram como "raw" até você
+			// HTML bruto vindo do serviço Python) entram como "raw" até você
 			// escrever a regra de normalização específica pra elas.
 			if r.URL != "" {
 				findings = append(findings, models.Finding{

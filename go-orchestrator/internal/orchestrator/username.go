@@ -23,7 +23,7 @@ import (
 // 200 e você precisa checar o texto da página).
 //
 // Fontes simples são consultadas diretamente em Go. Plataformas com mais
-// proteção são roteadas pelo serviço Scrapling.
+// proteção são roteadas pelo serviço HTTP Python.
 type UsernameCollector struct {
 	httpClient    *http.Client
 	scraperClient *scraper.Client
@@ -43,6 +43,10 @@ func NewUsernameCollector(scraperClients ...*scraper.Client) *UsernameCollector 
 
 func (u *UsernameCollector) Name() string {
 	return "username_recon"
+}
+
+func (u *UsernameCollector) Supports(targetType models.TargetType) bool {
+	return targetType == models.TargetUsername || targetType == models.TargetIdentifier
 }
 
 type platformCheck struct {
@@ -143,7 +147,7 @@ var usernamePlatforms = []platformCheck{
 	{name: "Speedrun.com", category: "jogos", urlTemplate: "https://www.speedrun.com/users/%s", notFound: []string{"user not found", "page not found"}},
 }
 
-func (u *UsernameCollector) Collect(ctx context.Context, target string) models.ModuleResult {
+func (u *UsernameCollector) Collect(ctx context.Context, target models.Target) models.ModuleResult {
 	return u.collect(ctx, target, nil)
 }
 
@@ -151,7 +155,7 @@ func (u *UsernameCollector) Collect(ctx context.Context, target string) models.M
 // termina, enquanto preserva o resultado agregado usado no relatório final.
 func (u *UsernameCollector) CollectWithProgress(
 	ctx context.Context,
-	target string,
+	target models.Target,
 	onProgress func(models.UsernameProfile, int),
 ) models.ModuleResult {
 	return u.collect(ctx, target, onProgress)
@@ -159,7 +163,7 @@ func (u *UsernameCollector) CollectWithProgress(
 
 func (u *UsernameCollector) collect(
 	ctx context.Context,
-	target string,
+	target models.Target,
 	onProgress func(models.UsernameProfile, int),
 ) models.ModuleResult {
 	result := models.ModuleResult{
@@ -167,7 +171,7 @@ func (u *UsernameCollector) collect(
 		FetchedAt: time.Now(),
 	}
 
-	username := extractUsername(target)
+	username := extractUsername(target.Value)
 	if username == "" {
 		result.Data = []models.UsernameProfile{}
 		return result

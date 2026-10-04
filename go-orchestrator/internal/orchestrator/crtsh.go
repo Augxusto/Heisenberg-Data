@@ -13,7 +13,7 @@ import (
 
 // CrtShCollector consulta o crt.sh (certificate transparency logs) pra
 // enumerar subdomínios/hosts associados a um domínio. É API pública, sem
-// autenticação, sem precisar do Scrapling -- por isso implementa Collector
+// autenticação, sem precisar do serviço Python -- por isso implementa Collector
 // direto em Go em vez de passar pelo serviço Python.
 type CrtShCollector struct {
 	httpClient *http.Client
@@ -32,13 +32,17 @@ func (c *CrtShCollector) Name() string {
 	return "crtsh"
 }
 
+func (c *CrtShCollector) Supports(targetType models.TargetType) bool {
+	return targetType == models.TargetDomain
+}
+
 // crtShEntry é o formato de cada item retornado pelo crt.sh?output=json.
 type crtShEntry struct {
 	NameValue string `json:"name_value"`
 	IssuerCA  string `json:"issuer_name"`
 }
 
-func (c *CrtShCollector) Collect(ctx context.Context, target string) models.ModuleResult {
+func (c *CrtShCollector) Collect(ctx context.Context, target models.Target) models.ModuleResult {
 	result := models.ModuleResult{
 		Source:    c.Name(),
 		FetchedAt: time.Now(),
@@ -46,7 +50,7 @@ func (c *CrtShCollector) Collect(ctx context.Context, target string) models.Modu
 
 	// crt.sh só faz sentido pra domínio/URL -- se o target não parecer um
 	// domínio, essa fonte não se aplica e volta vazio sem contar como erro.
-	domain := extractDomain(target)
+	domain := extractDomain(target.Value)
 	if domain == "" {
 		result.Data = []string{}
 		return result

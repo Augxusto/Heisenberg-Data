@@ -6,8 +6,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-```
 <title>Heisenberg Data</title>
+
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg?v=2">
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18,13 +19,9 @@
 >
 
 <link rel="stylesheet" href="style.css">
-```
-
 </head>
 
 <body>
-
-```
 
 <div class="background-layer">
     <div class="background-image"></div>
@@ -63,9 +60,15 @@
     <!-- Search -->
     <div class="search-container">
 
-        <label class="search-label">
-            Consulta de Dados Públicos
-        </label>
+        <div class="search-heading">
+            <div>
+                <label class="search-label" for="searchInput">
+                    Consulta de Dados Públicos
+                </label>
+                <p class="search-description">Cruze fontes abertas e revise cada evidência antes de concluir.</p>
+            </div>
+            <span class="system-status"><i></i> Fontes ativas</span>
+        </div>
 
         <div class="input-wrapper">
 
@@ -84,6 +87,17 @@
                 id="inputHint"
             ></span>
 
+        </div>
+
+        <div class="person-context" id="personContext" hidden>
+            <div class="context-heading">Contexto opcional para diferenciar homônimos</div>
+            <div class="context-note">Busca gratuita em GitHub, Wikidata e na web via SearXNG. As dicas ajudam a separar homônimos.</div>
+            <div class="context-grid">
+                <input class="context-input" id="personCity" maxlength="100" placeholder="Cidade">
+                <input class="context-input" id="personState" maxlength="100" placeholder="Estado / país">
+                <input class="context-input context-wide" id="personOrganization" maxlength="100" placeholder="Empresa ou instituição">
+                <input class="context-input context-wide" id="personUsernames" maxlength="180" placeholder="Usernames conhecidos, separados por vírgula">
+            </div>
         </div>
 
 
@@ -118,7 +132,6 @@
 
 
 <script src="script.js"></script>
-```
 
 </body>
 

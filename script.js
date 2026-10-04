@@ -3,6 +3,11 @@ const searchBtn = document.getElementById("searchBtn");
 const inputHint = document.getElementById("inputHint");
 const statusLine = document.getElementById("statusLine");
 const resultsContainer = document.getElementById("resultsContainer");
+const personContext = document.getElementById("personContext");
+const personCity = document.getElementById("personCity");
+const personState = document.getElementById("personState");
+const personOrganization = document.getElementById("personOrganization");
+const personUsernames = document.getElementById("personUsernames");
 
 // Trocar pela URL real do orquestrador em produção (ou usar variável de
 // ambiente/config injetada no build, em vez de hardcode).
@@ -10,8 +15,12 @@ const API_BASE = "http://localhost:8080";
 
 const POLL_INTERVAL_MS = 1500;
 const POLL_TIMEOUT_MS = 180000;
+const RESULTS_BATCH_SIZE = 8;
 
 let lastProgressSignature = "";
+let sessionApiKey = sessionStorage.getItem("heisenbergApiKey") || "";
+let candidateRenderLimit = RESULTS_BATCH_SIZE;
+let findingRenderLimit = RESULTS_BATCH_SIZE;
 
 
 function detectInputType(value) {
@@ -160,6 +169,7 @@ searchInput.addEventListener("input", function () {
         inputHint.style.opacity = "0";
 
         searchInput.style.borderColor = "transparent";
+        personContext.hidden = true;
 
         return;
     }
@@ -180,6 +190,8 @@ searchInput.addEventListener("input", function () {
 
 
     const detected = detectInputType(value);
+
+    personContext.hidden = detected.type !== "name";
 
 
     inputHint.textContent = detected.label;
@@ -230,21 +242,30 @@ async function performSearch() {
     }
 
     resultsContainer.innerHTML = "";
+    document.body.classList.add("has-results");
     lastProgressSignature = "";
+    candidateRenderLimit = RESULTS_BATCH_SIZE;
+    findingRenderLimit = RESULTS_BATCH_SIZE;
     setStatus("Iniciando investigação...", false);
     setSearching(true, detected.label);
 
     try {
-        const jobId = await startInvestigation(value);
+        const jobId = await startInvestigation(value, detected);
         const job = await pollJobUntilDone(jobId);
 
         renderResults(job);
-        setStatus("Concluído — " + (job.findings ? job.findings.length : 0) + " achado(s)", false);
+        const resultCount = job.target_type === "person"
+            ? (job.candidates ? job.candidates.length : 0)
+            : (job.findings ? job.findings.length : 0);
+        setStatus("Concluído — " + resultCount + " resultado(s)", false);
 
     } catch (err) {
 
         console.error("Falha na investigação:", err);
-        setStatus("Erro: " + err.message, true);
+        const message = err instanceof TypeError && err.message === "Failed to fetch"
+            ? "não foi possível conectar à API em http://localhost:8080. Confira se o Docker está rodando e recarregue a página."
+            : err.message;
+        setStatus("Erro: " + message, true);
 
     } finally {
         setSearching(false);
@@ -252,12 +273,31 @@ async function performSearch() {
 }
 
 
-async function startInvestigation(target) {
+async function startInvestigation(target, detected) {
 
-    const resp = await fetch(API_BASE + "/investigate", {
+    const payload = {
+        target: target,
+        target_type: detected.type
+    };
+
+    if (detected.type === "name") {
+        payload.context = {
+            full_name: target,
+            city: personCity.value.trim(),
+            state: personState.value.trim(),
+            organization: personOrganization.value.trim(),
+            usernames: personUsernames.value
+                .split(",")
+                .map(function (value) { return value.trim().replace(/^@/, ""); })
+                .filter(Boolean)
+                .slice(0, 5)
+        };
+    }
+
+    const resp = await apiFetch(API_BASE + "/investigate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ target: target })
+        body: JSON.stringify(payload)
     });
 
     if (!resp.ok) {
@@ -276,7 +316,7 @@ async function pollJobUntilDone(jobId) {
 
     while (Date.now() - startedAt < POLL_TIMEOUT_MS) {
 
-        const resp = await fetch(API_BASE + "/investigate/" + jobId + "/status");
+        const resp = await apiFetch(API_BASE + "/investigate/" + jobId + "/status");
 
         if (!resp.ok) {
             throw new Error("falha ao consultar status (status " + resp.status + ")");
@@ -288,17 +328,17 @@ async function pollJobUntilDone(jobId) {
             const progress = status.progress;
             setStatus(
                 "Consultando fontes: " + progress.checked + "/" + progress.total +
-                " · " + progress.found + " perfil(is) confirmado(s)",
+                " · " + progress.found + " evidência(s) encontrada(s)",
                 false
             );
-            renderLiveProgress(progress, status.findings || []);
+            renderLiveProgress(progress, status.findings || [], status.candidates || []);
         } else {
             setStatus("Status: " + status.status, false);
         }
 
         if (status.status === "done") {
 
-            const reportResp = await fetch(API_BASE + "/investigate/" + jobId + "/report");
+            const reportResp = await apiFetch(API_BASE + "/investigate/" + jobId + "/report");
 
             if (!reportResp.ok) {
                 throw new Error("falha ao buscar relatório (status " + reportResp.status + ")");
@@ -320,9 +360,25 @@ async function pollJobUntilDone(jobId) {
 
 function renderResults(job) {
 
+    resultsContainer.classList.remove("is-live");
     resultsContainer.innerHTML = "";
 
     const usernameProfiles = getUsernameProfiles(job);
+
+    if (job.target_type === "person") {
+        renderPersonCandidates(job.candidates || [], true);
+        if (!job.candidates || job.candidates.length === 0) {
+            const sources = (job.raw || []).map(function (item) { return item.source; });
+            const webSearchUnavailable = !sources.includes("searxng_people");
+            const empty = document.createElement("div");
+            empty.className = "results-empty";
+            empty.textContent = webSearchUnavailable
+                ? "Nenhum candidato foi encontrado. A busca web via SearXNG não respondeu; confira os contêineres do projeto."
+                : "Nenhum candidato foi localizado com evidência suficiente nas fontes disponíveis.";
+            resultsContainer.appendChild(empty);
+        }
+        return;
+    }
 
     if (usernameProfiles.length > 0) {
         renderUsernameSummary(usernameProfiles);
@@ -345,7 +401,18 @@ function renderResults(job) {
         return;
     }
 
-    job.findings.forEach(appendFindingCard);
+    const visibleFindings = job.findings.slice(0, findingRenderLimit);
+    visibleFindings.forEach(appendFindingCard);
+    appendLoadMore(
+        job.findings.length,
+        visibleFindings.length,
+        function () {
+            findingRenderLimit += RESULTS_BATCH_SIZE;
+            const previousScrollTop = resultsContainer.scrollTop;
+            renderResults(job);
+            resultsContainer.scrollTop = previousScrollTop;
+        }
+    );
 }
 
 
@@ -382,14 +449,17 @@ function appendFindingCard(finding) {
 }
 
 
-function renderLiveProgress(progress, findings) {
+function renderLiveProgress(progress, findings, candidates) {
 
-    const signature = progress.checked + ":" + progress.total + ":" + findings.length;
+    const signature = progress.checked + ":" + progress.total + ":" + findings.length + ":" + candidates.length;
     if (signature === lastProgressSignature) {
         return;
     }
     lastProgressSignature = signature;
 
+    const previousScrollTop = resultsContainer.scrollTop;
+    const wasNearBottom = resultsContainer.scrollHeight - resultsContainer.clientHeight - previousScrollTop < 32;
+    resultsContainer.classList.add("is-live");
     resultsContainer.innerHTML = "";
 
     const card = document.createElement("div");
@@ -413,7 +483,7 @@ function renderLiveProgress(progress, findings) {
 
     const detail = document.createElement("div");
     detail.className = "result-meta progress-detail";
-    detail.textContent = progress.found + " encontrado(s) · " +
+    detail.textContent = progress.found + " evidência(s) · " +
         progress.not_found + " inexistente(s) · " +
         progress.unconfirmed + " não confirmado(s) · " +
         progress.blocked + " bloqueado(s)";
@@ -424,7 +494,114 @@ function renderLiveProgress(progress, findings) {
     card.appendChild(detail);
     resultsContainer.appendChild(card);
 
-    findings.forEach(appendFindingCard);
+    if (candidates.length > 0) {
+        renderPersonCandidates(candidates.slice(0, RESULTS_BATCH_SIZE), false);
+    } else {
+        findings.slice(0, RESULTS_BATCH_SIZE).forEach(appendFindingCard);
+    }
+
+    if (wasNearBottom) {
+        resultsContainer.scrollTop = resultsContainer.scrollHeight;
+    } else {
+        resultsContainer.scrollTop = previousScrollTop;
+    }
+}
+
+
+function renderPersonCandidates(candidates, allowExpansion) {
+
+    const visibleCandidates = allowExpansion
+        ? candidates.slice(0, candidateRenderLimit)
+        : candidates;
+
+    visibleCandidates.forEach(function (candidate) {
+        const card = document.createElement("div");
+        card.className = "result-card person-candidate";
+
+        const heading = document.createElement("div");
+        heading.className = "result-source";
+        heading.textContent = candidate.display_name || "Possível correspondência";
+
+        const score = document.createElement("span");
+        score.className = "candidate-score";
+        score.textContent = Math.round((candidate.score || 0) * 100) + "% de confiança";
+        heading.appendChild(score);
+        card.appendChild(heading);
+
+        (candidate.evidence || []).forEach(function (evidence) {
+            const item = document.createElement("div");
+            item.className = "candidate-evidence";
+
+            const link = document.createElement("a");
+            link.href = evidence.url;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            link.textContent = evidence.title || evidence.url;
+            item.appendChild(link);
+
+            if (evidence.snippet) {
+                const snippet = document.createElement("p");
+                snippet.textContent = evidence.snippet;
+                item.appendChild(snippet);
+            }
+
+            const source = document.createElement("div");
+            source.className = "result-meta";
+            source.textContent = "fonte: " + evidence.source;
+            item.appendChild(source);
+            card.appendChild(item);
+        });
+
+        if (candidate.contradictions && candidate.contradictions.length > 0) {
+            const warning = document.createElement("div");
+            warning.className = "result-meta candidate-warning";
+            warning.textContent = "Atenção: " + candidate.contradictions.join(" · ");
+            card.appendChild(warning);
+        }
+
+        const explanation = Object.entries(candidate.score_breakdown || {})
+            .filter(function (entry) { return entry[1] !== 0; })
+            .map(function (entry) { return entry[0].replaceAll("_", " ") + ": " + Math.round(entry[1]); });
+        if (explanation.length > 0) {
+            const meta = document.createElement("div");
+            meta.className = "result-meta";
+            meta.textContent = explanation.join(" · ");
+            card.appendChild(meta);
+        }
+
+        resultsContainer.appendChild(card);
+    });
+
+    if (allowExpansion) {
+        appendLoadMore(
+            candidates.length,
+            visibleCandidates.length,
+            function () {
+                candidateRenderLimit += RESULTS_BATCH_SIZE;
+                const previousScrollTop = resultsContainer.scrollTop;
+                resultsContainer.innerHTML = "";
+                renderPersonCandidates(candidates, true);
+                resultsContainer.scrollTop = previousScrollTop;
+            }
+        );
+    }
+}
+
+
+function appendLoadMore(total, visible, onClick) {
+
+    if (visible >= total) {
+        return;
+    }
+
+    const remaining = total - visible;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "load-more-button";
+    button.textContent = "Mostrar mais " + Math.min(RESULTS_BATCH_SIZE, remaining) +
+        " · " + remaining + " restante(s)";
+    button.addEventListener("click", onClick);
+    resultsContainer.appendChild(button);
 }
 
 
@@ -508,6 +685,32 @@ async function safeJson(resp) {
     } catch {
         return {};
     }
+}
+
+
+async function apiFetch(url, options) {
+
+    const requestOptions = Object.assign({}, options || {});
+    const headers = new Headers(requestOptions.headers || {});
+    if (sessionApiKey) {
+        headers.set("X-API-Key", sessionApiKey);
+    }
+    requestOptions.headers = headers;
+
+    let response = await fetch(url, requestOptions);
+    if (response.status !== 401) {
+        return response;
+    }
+
+    const suppliedKey = window.prompt("Esta instalação exige uma API key:");
+    if (!suppliedKey) {
+        return response;
+    }
+
+    sessionApiKey = suppliedKey.trim();
+    sessionStorage.setItem("heisenbergApiKey", sessionApiKey);
+    headers.set("X-API-Key", sessionApiKey);
+    return fetch(url, requestOptions);
 }
 
 

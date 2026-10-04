@@ -1,7 +1,5 @@
-// Package scraper é o client Go que fala com o microserviço Python
-// (Scrapling). O resto do orquestrador nunca chama HTTP diretamente pro
-// serviço de scraping -- sempre passa por aqui, então se um dia trocar
-// Scrapling por outra coisa (ou reescrever em Go), só esse arquivo muda.
+// Package scraper é o client Go que fala com o microserviço Python. O resto
+// do orquestrador passa por aqui e não depende da implementação interna.
 package scraper
 
 import (

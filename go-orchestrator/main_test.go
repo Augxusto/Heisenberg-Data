@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ovrride/osint-orchestrator/internal/middleware"
+	"github.com/ovrride/osint-orchestrator/internal/models"
 	"github.com/ovrride/osint-orchestrator/internal/orchestrator"
 )
 
@@ -42,5 +44,57 @@ func TestPollingDoesNotConsumeInvestigationRateLimit(t *testing.T) {
 	}
 	if status := start(); status != http.StatusTooManyRequests {
 		t.Fatalf("terceira investigação retornou %d; esperado 429", status)
+	}
+}
+
+func TestBuildTargetCreatesPersonWithContext(t *testing.T) {
+	target, err := buildTarget(models.InvestigateRequest{
+		Target: "João Augusto da Silva", TargetType: "name",
+		Context: &models.PersonTarget{City: "São Paulo", Organization: "Acme"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if target.Type != models.TargetPerson || target.Person == nil || target.Person.FullName != "João Augusto da Silva" {
+		t.Fatalf("alvo de pessoa inválido: %#v", target)
+	}
+}
+
+func TestInvestigateRejectsOversizedPersonContext(t *testing.T) {
+	handler := newMux(orchestrator.New(), middleware.NewRateLimiter(2, time.Minute))
+	body, _ := json.Marshal(models.InvestigateRequest{
+		Target: "João Silva", TargetType: "name",
+		Context: &models.PersonTarget{Usernames: []string{"a", "b", "c", "d", "e", "f"}},
+	})
+	req := httptest.NewRequest(http.MethodPost, "/investigate", strings.NewReader(string(body)))
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, req)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("contexto excessivo retornou %d; esperado 400", response.Code)
+	}
+}
+
+func TestCORSAllowsConfiguredLocalOriginsOnly(t *testing.T) {
+	t.Setenv("CORS_ALLOW_ORIGIN", "http://localhost:5500,http://127.0.0.1:5500,null")
+	handler := withCORS(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	for _, origin := range []string{"http://localhost:5500", "http://127.0.0.1:5500", "null"} {
+		req := httptest.NewRequest(http.MethodOptions, "/investigate", nil)
+		req.Header.Set("Origin", origin)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, req)
+		if got := response.Header().Get("Access-Control-Allow-Origin"); got != origin {
+			t.Fatalf("origem %q deveria ser permitida; recebido %q", origin, got)
+		}
+	}
+
+	req := httptest.NewRequest(http.MethodOptions, "/investigate", nil)
+	req.Header.Set("Origin", "https://malicioso.example")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, req)
+	if got := response.Header().Get("Access-Control-Allow-Origin"); got != "" {
+		t.Fatalf("origem não configurada foi permitida: %q", got)
 	}
 }

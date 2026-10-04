@@ -2,6 +2,35 @@ package models
 
 import "time"
 
+type TargetType string
+
+const (
+	TargetUnknown    TargetType = "unknown"
+	TargetUsername   TargetType = "username"
+	TargetIdentifier TargetType = "identifier"
+	TargetDomain     TargetType = "domain"
+	TargetPerson     TargetType = "person"
+)
+
+// PersonTarget guarda somente o contexto fornecido pelo usuário. Esses dados
+// ajudam a separar homônimos; o sistema não inventa dicas ausentes.
+type PersonTarget struct {
+	FullName     string   `json:"full_name"`
+	City         string   `json:"city,omitempty"`
+	State        string   `json:"state,omitempty"`
+	Country      string   `json:"country,omitempty"`
+	Organization string   `json:"organization,omitempty"`
+	Usernames    []string `json:"usernames,omitempty"`
+	Domains      []string `json:"domains,omitempty"`
+	KnownURLs    []string `json:"known_urls,omitempty"`
+}
+
+type Target struct {
+	Type   TargetType    `json:"type"`
+	Value  string        `json:"value"`
+	Person *PersonTarget `json:"person,omitempty"`
+}
+
 // JobStatus representa o estado de uma investigação em andamento.
 type JobStatus string
 
@@ -14,12 +43,14 @@ const (
 
 // InvestigateRequest é o payload de entrada: o que o usuário quer investigar.
 type InvestigateRequest struct {
-	Target string `json:"target"` // nome, @handle, e-mail ou URL
+	Target     string        `json:"target"`
+	TargetType TargetType    `json:"target_type,omitempty"`
+	Context    *PersonTarget `json:"context,omitempty"`
 }
 
 // ModuleResult é o resultado bruto de um único coletor (web search, scraper, API).
 type ModuleResult struct {
-	Source    string    `json:"source"` // ex: "scrapling:linkedin", "hibp", "crtsh"
+	Source    string    `json:"source"` // ex: "http:linkedin", "github_people", "crtsh"
 	URL       string    `json:"url,omitempty"`
 	Data      any       `json:"data"`
 	FetchedAt time.Time `json:"fetched_at"`
@@ -33,6 +64,28 @@ type Finding struct {
 	Sources    []string  `json:"sources"`    // de quais módulos esse finding veio (após dedup)
 	Confidence float64   `json:"confidence"` // score simples por enquanto, refina depois
 	FetchedAt  time.Time `json:"fetched_at"`
+}
+
+// Evidence é uma ocorrência pública coletada. O score final é calculado pelo
+// resolvedor, e não por cada fonte isoladamente.
+type Evidence struct {
+	Source      string            `json:"source"`
+	URL         string            `json:"url"`
+	Title       string            `json:"title,omitempty"`
+	Snippet     string            `json:"snippet,omitempty"`
+	MatchedName string            `json:"matched_name,omitempty"`
+	Signals     map[string]string `json:"signals,omitempty"`
+	Reliability float64           `json:"reliability"`
+	ObservedAt  time.Time         `json:"observed_at"`
+}
+
+type PersonCandidate struct {
+	ID             string             `json:"id"`
+	DisplayName    string             `json:"display_name"`
+	Evidence       []Evidence         `json:"evidence"`
+	Score          float64            `json:"score"`
+	ScoreBreakdown map[string]float64 `json:"score_breakdown"`
+	Contradictions []string           `json:"contradictions,omitempty"`
 }
 
 // JobProgress permite que a interface acompanhe coletores demorados sem
@@ -49,15 +102,19 @@ type JobProgress struct {
 
 // Job representa uma investigação completa, do disparo até o relatório final.
 type Job struct {
-	ID        string         `json:"id"`
-	Target    string         `json:"target"`
-	Status    JobStatus      `json:"status"`
-	CreatedAt time.Time      `json:"created_at"`
-	UpdatedAt time.Time      `json:"updated_at"`
-	Raw       []ModuleResult `json:"raw,omitempty"`
-	Findings  []Finding      `json:"findings,omitempty"`
-	Progress  JobProgress    `json:"progress"`
-	Error     string         `json:"error,omitempty"`
+	ID         string            `json:"id"`
+	Target     string            `json:"target"`
+	TargetType TargetType        `json:"target_type"`
+	Person     *PersonTarget     `json:"person,omitempty"`
+	Status     JobStatus         `json:"status"`
+	CreatedAt  time.Time         `json:"created_at"`
+	UpdatedAt  time.Time         `json:"updated_at"`
+	Raw        []ModuleResult    `json:"raw,omitempty"`
+	Findings   []Finding         `json:"findings,omitempty"`
+	Evidence   []Evidence        `json:"evidence,omitempty"`
+	Candidates []PersonCandidate `json:"candidates,omitempty"`
+	Progress   JobProgress       `json:"progress"`
+	Error      string            `json:"error,omitempty"`
 }
 
 // UsernameProfile registra o resultado de uma plataforma individual. Manter

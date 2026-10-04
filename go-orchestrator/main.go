@@ -6,9 +6,12 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/ovrride/osint-orchestrator/internal/middleware"
+	"github.com/ovrride/osint-orchestrator/internal/models"
 	"github.com/ovrride/osint-orchestrator/internal/orchestrator"
 	"github.com/ovrride/osint-orchestrator/internal/scraper"
 )
@@ -24,8 +27,11 @@ func main() {
 	crtSh := orchestrator.NewCrtShCollector()
 	certspotter := orchestrator.NewCertspotterCollector()
 	usernameRecon := orchestrator.NewUsernameCollector(scraperClient)
+	githubPeople := orchestrator.NewGitHubPersonCollector(getEnv("GITHUB_TOKEN", ""))
+	searxngPeople := orchestrator.NewSearXNGPersonCollector(getEnv("SEARXNG_URL", ""))
+	wikidataPeople := orchestrator.NewWikidataPersonCollector()
 
-	orch := orchestrator.New(crtSh, certspotter, usernameRecon)
+	orch := orchestrator.New(crtSh, certspotter, usernameRecon, githubPeople, searxngPeople, wikidataPeople)
 	apiKey := getEnv("API_KEY", "")
 	rateLimit := NewRateLimiterFromEnv()
 
@@ -88,14 +94,27 @@ func parsePositiveInt(s string) (int, error) {
 	return n, nil
 }
 
-// withCORS libera o front (origem diferente do orquestrador) a chamar a
-// API. Em produção, troque "*" pela origem real do front em vez de
-// liberar geral.
+// withCORS permite somente as origens configuradas. O valor aceita uma lista
+// separada por vírgulas para cobrir localhost, 127.0.0.1 e arquivo local no
+// desenvolvimento sem liberar a API para toda a internet.
 func withCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", getEnv("CORS_ALLOW_ORIGIN", "*"))
+		origin := r.Header.Get("Origin")
+		configured := strings.Split(getEnv("CORS_ALLOW_ORIGIN", "http://localhost:5500"), ",")
+		for _, allowed := range configured {
+			allowed = strings.TrimSpace(allowed)
+			if allowed == "*" || (origin != "" && allowed == origin) {
+				if allowed == "*" {
+					w.Header().Set("Access-Control-Allow-Origin", "*")
+				} else {
+					w.Header().Set("Access-Control-Allow-Origin", origin)
+					w.Header().Add("Vary", "Origin")
+				}
+				break
+			}
+		}
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-API-Key")
 
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
@@ -107,18 +126,26 @@ func withCORS(next http.Handler) http.Handler {
 }
 
 func handleInvestigate(orch *orchestrator.Orchestrator) http.HandlerFunc {
-	type request struct {
-		Target string `json:"target"`
-	}
-
 	return func(w http.ResponseWriter, r *http.Request) {
-		var req request
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Target == "" {
+		r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
+		decoder := json.NewDecoder(r.Body)
+		decoder.DisallowUnknownFields()
+		var req models.InvestigateRequest
+		if err := decoder.Decode(&req); err != nil {
+			http.Error(w, `{"error":"payload inválido"}`, http.StatusBadRequest)
+			return
+		}
+		target, err := buildTarget(req)
+		if err != nil {
+			http.Error(w, `{"error":`+strconvQuote(err.Error())+`}`, http.StatusBadRequest)
+			return
+		}
+		if target.Value == "" {
 			http.Error(w, `{"error":"target é obrigatório"}`, http.StatusBadRequest)
 			return
 		}
 
-		job := orch.StartJob(req.Target)
+		job := orch.StartJob(target)
 
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusAccepted)
@@ -137,14 +164,102 @@ func handleStatus(orch *orchestrator.Orchestrator) http.HandlerFunc {
 
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
-			"job_id":     job.ID,
-			"status":     job.Status,
-			"target":     job.Target,
-			"progress":   job.Progress,
-			"findings":   job.Findings,
-			"updated_at": job.UpdatedAt,
+			"job_id":      job.ID,
+			"status":      job.Status,
+			"target":      job.Target,
+			"target_type": job.TargetType,
+			"progress":    job.Progress,
+			"findings":    job.Findings,
+			"evidence":    job.Evidence,
+			"candidates":  job.Candidates,
+			"updated_at":  job.UpdatedAt,
 		})
 	}
+}
+
+func buildTarget(req models.InvestigateRequest) (models.Target, error) {
+	value := strings.TrimSpace(req.Target)
+	if value == "" || len([]rune(value)) > 160 {
+		return models.Target{}, fmt.Errorf("target deve ter entre 1 e 160 caracteres")
+	}
+	targetType := req.TargetType
+	switch targetType {
+	case "name":
+		targetType = models.TargetPerson
+	case "url":
+		targetType = models.TargetDomain
+	case "email", "cpf", "cnpj":
+		targetType = models.TargetUnknown
+	case "":
+		targetType = inferTargetType(value)
+	case models.TargetPerson, models.TargetDomain, models.TargetUsername, models.TargetIdentifier, models.TargetUnknown:
+	default:
+		return models.Target{}, fmt.Errorf("target_type não suportado")
+	}
+
+	target := models.Target{Type: targetType, Value: value}
+	if targetType == models.TargetPerson {
+		person := req.Context
+		if person == nil {
+			person = &models.PersonTarget{}
+		}
+		person.FullName = strings.TrimSpace(person.FullName)
+		if person.FullName == "" {
+			person.FullName = value
+		}
+		if err := validatePersonTarget(person); err != nil {
+			return models.Target{}, err
+		}
+		target.Person = person
+	}
+	return target, nil
+}
+
+func inferTargetType(value string) models.TargetType {
+	if strings.HasPrefix(value, "@") {
+		return models.TargetUsername
+	}
+	if strings.Contains(value, " ") {
+		return models.TargetPerson
+	}
+	if strings.Contains(value, ".") && !strings.Contains(value, "@") {
+		return models.TargetDomain
+	}
+	return models.TargetIdentifier
+}
+
+func validatePersonTarget(person *models.PersonTarget) error {
+	if len(strings.Fields(person.FullName)) < 2 || len([]rune(person.FullName)) > 120 {
+		return fmt.Errorf("informe nome e sobrenome, com no máximo 120 caracteres")
+	}
+	for _, char := range person.FullName {
+		if !unicode.IsLetter(char) && !strings.ContainsRune(" '-.", char) {
+			return fmt.Errorf("o nome contém caracteres não permitidos")
+		}
+	}
+	fields := []*string{&person.City, &person.State, &person.Country, &person.Organization}
+	for _, field := range fields {
+		*field = strings.TrimSpace(*field)
+		if len([]rune(*field)) > 100 {
+			return fmt.Errorf("campo de contexto excede 100 caracteres")
+		}
+	}
+	if len(person.Usernames) > 5 || len(person.Domains) > 5 || len(person.KnownURLs) > 5 {
+		return fmt.Errorf("use no máximo 5 dicas de cada tipo")
+	}
+	for _, hints := range [][]string{person.Usernames, person.Domains, person.KnownURLs} {
+		for _, hint := range hints {
+			if len([]rune(hint)) > 200 {
+				return fmt.Errorf("cada dica deve ter no máximo 200 caracteres")
+			}
+		}
+	}
+	return nil
+}
+
+func strconvQuote(value string) string {
+	encoded, _ := json.Marshal(value)
+	return string(encoded)
 }
 
 func handleReport(orch *orchestrator.Orchestrator) http.HandlerFunc {

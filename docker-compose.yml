@@ -1,4 +1,10 @@
 services:
+  searxng:
+    image: searxng/searxng:latest
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+    restart: unless-stopped
+
   scraper-service:
     build: ./python-service
     ports:
@@ -11,6 +17,13 @@ services:
       - "8080:8080"
     environment:
       SCRAPER_SERVICE_URL: "http://scraper-service:8000"
+      API_KEY: "${API_KEY:-}"
+      GITHUB_TOKEN: "${GITHUB_TOKEN:-}"
+      SEARXNG_URL: "http://searxng:8080"
+      CORS_ALLOW_ORIGIN: "${CORS_ALLOW_ORIGIN:-*}"
+      RATE_LIMIT_REQUESTS: "${RATE_LIMIT_REQUESTS:-10}"
+      RATE_LIMIT_WINDOW_SECONDS: "${RATE_LIMIT_WINDOW_SECONDS:-60}"
     depends_on:
       - scraper-service
+      - searxng
     restart: unless-stopped

@@ -32,17 +32,21 @@ func (c *CertspotterCollector) Name() string {
 	return "certspotter"
 }
 
+func (c *CertspotterCollector) Supports(targetType models.TargetType) bool {
+	return targetType == models.TargetDomain
+}
+
 type certspotterIssuance struct {
 	DNSNames []string `json:"dns_names"`
 }
 
-func (c *CertspotterCollector) Collect(ctx context.Context, target string) models.ModuleResult {
+func (c *CertspotterCollector) Collect(ctx context.Context, target models.Target) models.ModuleResult {
 	result := models.ModuleResult{
 		Source:    c.Name(),
 		FetchedAt: time.Now(),
 	}
 
-	domain := extractDomain(target)
+	domain := extractDomain(target.Value)
 	if domain == "" {
 		result.Data = []string{}
 		return result

@@ -9,11 +9,11 @@ import (
 	"github.com/ovrride/osint-orchestrator/internal/scraper"
 )
 
-// ScraplingCollector busca dados de uma fonte via microserviço Python.
+// HTTPCollector busca dados de uma fonte via microserviço Python.
 // Cada instância representa UMA fonte (ex: um perfil público, uma página
 // de busca) -- pra cada nova fonte que você adicionar, cria outra instância
 // dessa struct com a URL/seletor certos, em vez de crescer esse arquivo.
-type ScraplingCollector struct {
+type HTTPCollector struct {
 	SourceName  string
 	BuildURL    func(target string) string
 	Mode        scraper.FetchMode
@@ -21,14 +21,14 @@ type ScraplingCollector struct {
 	client      *scraper.Client
 }
 
-func NewScraplingCollector(
+func NewHTTPCollector(
 	name string,
 	client *scraper.Client,
 	buildURL func(target string) string,
 	mode scraper.FetchMode,
 	cssSelector string,
-) *ScraplingCollector {
-	return &ScraplingCollector{
+) *HTTPCollector {
+	return &HTTPCollector{
 		SourceName:  name,
 		BuildURL:    buildURL,
 		Mode:        mode,
@@ -37,12 +37,14 @@ func NewScraplingCollector(
 	}
 }
 
-func (s *ScraplingCollector) Name() string {
+func (s *HTTPCollector) Name() string {
 	return s.SourceName
 }
 
-func (s *ScraplingCollector) Collect(ctx context.Context, target string) models.ModuleResult {
-	url := s.BuildURL(target)
+func (s *HTTPCollector) Supports(models.TargetType) bool { return true }
+
+func (s *HTTPCollector) Collect(ctx context.Context, target models.Target) models.ModuleResult {
+	url := s.BuildURL(target.Value)
 
 	resp, err := s.client.Scrape(ctx, scraper.ScrapeRequest{
 		URL:         url,
