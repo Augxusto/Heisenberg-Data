@@ -88,7 +88,7 @@ func (c *GravatarCollector) Collect(ctx context.Context, target models.Target) m
 		Source: c.Name(), DisplayName: strings.TrimSpace(profile.DisplayName),
 		ProfileURL: safeHTTPURL(profile.ProfileURL), AvatarURL: safeHTTPURL(profile.AvatarURL),
 		Bio: strings.TrimSpace(profile.Description), Location: strings.TrimSpace(profile.Location),
-		Company: strings.TrimSpace(profile.Company), Confidence: 0.95,
+		Company: strings.TrimSpace(profile.Company), EmailAccountScore: 0.95, Confidence: 0.95,
 	}
 	if public.ProfileURL == "" {
 		public.ProfileURL = result.URL
@@ -103,6 +103,13 @@ func (c *GravatarCollector) Collect(ctx context.Context, target models.Target) m
 			Label:   strings.TrimSpace(account.ServiceLabel),
 			URL:     accountURL,
 		})
+	}
+	public.AccountPersonScore = 0.3
+	if public.DisplayName != "" {
+		public.AccountPersonScore = 0.6
+		if public.Location != "" || public.Company != "" || len(public.Accounts) > 0 {
+			public.AccountPersonScore = 0.75
+		}
 	}
 	result.Data = []models.EmailProfile{public}
 	return result

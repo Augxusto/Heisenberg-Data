@@ -79,6 +79,7 @@ O score é heurístico e serve para ordenar candidatos. Não é uma confirmaçã
 - Consulta perfis públicos do Gravatar pelo hash SHA-256 oficial e mostra nome, bio, localização, empresa e contas verificadas quando disponíveis.
 - Pesquisa no GitHub perfis cujo email público corresponde exatamente ao alvo e commits públicos com `author-email:`; commits sem conta vinculada permanecem evidência de menor confiança.
 - Consulta o índice exato e consentido do keys.openpgp.org e mostra nome e fingerprint sem armazenar a chave pública completa.
+- Calcula separadamente a força da associação `email → conta` e da associação `conta → pessoa`; uma conta ligada ao email não confirma automaticamente a identidade civil.
 - Consulta gratuitamente `GET /v1/check-email/{email}` do XposedOrNot, sem chave de API.
 - Usa `GET /v1/breaches` para enriquecer os nomes encontrados com domínio, data do incidente, data de inclusão, classes de dados e indicadores de verificação.
 - Mantém o catálogo público em cache por seis horas para poupar a cota gratuita.
@@ -386,7 +387,6 @@ Os testes cobrem rate limiting, CORS, validação de contexto, geração de vari
 
 ### Pipeline e dados
 
-- Scores distintos para associação email-conta e conta-pessoa.
 - Persistência com PostgreSQL e cache/fila com Redis, ambos com TTL.
 - Criptografia de campos sensíveis e HMAC para deduplicação interna de emails.
 - Persistir relatórios exportáveis com proveniência, timestamps e versão das regras junto ao histórico da investigação.

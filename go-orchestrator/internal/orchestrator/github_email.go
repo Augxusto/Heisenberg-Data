@@ -84,7 +84,8 @@ func (c *GitHubEmailCollector) collectPublicProfiles(ctx context.Context, addres
 			Source: c.Name(), Kind: "profile", DisplayName: strings.TrimSpace(profile.Name),
 			Username: profile.Login, ProfileURL: profileURL, AvatarURL: safeHTTPURL(profile.AvatarURL),
 			Bio: strings.TrimSpace(profile.Bio), Location: strings.TrimSpace(profile.Location),
-			Company: strings.TrimSpace(profile.Company), Confidence: 1,
+			Company: strings.TrimSpace(profile.Company), EmailAccountScore: 1,
+			AccountPersonScore: scorePublicIdentity(profile.Name, profile.Company, profile.Location), Confidence: 1,
 		})
 	}
 	return nil
@@ -119,10 +120,31 @@ func (c *GitHubEmailCollector) collectCommits(ctx context.Context, address strin
 		seen[profileURL] = struct{}{}
 		*profiles = append(*profiles, models.EmailProfile{
 			Source: c.Name(), Kind: kind, DisplayName: strings.TrimSpace(item.Commit.Author.Name),
-			Username: username, ProfileURL: profileURL, Confidence: confidence,
+			Username: username, ProfileURL: profileURL, EmailAccountScore: confidence,
+			AccountPersonScore: commitPersonScore(strings.TrimSpace(item.Commit.Author.Name), item.Author != nil), Confidence: confidence,
 		})
 	}
 	return nil
+}
+
+func scorePublicIdentity(name, company, location string) float64 {
+	if strings.TrimSpace(name) == "" {
+		return 0.35
+	}
+	if strings.TrimSpace(company) != "" || strings.TrimSpace(location) != "" {
+		return 0.8
+	}
+	return 0.7
+}
+
+func commitPersonScore(name string, linked bool) float64 {
+	if name == "" {
+		return 0.2
+	}
+	if linked {
+		return 0.65
+	}
+	return 0.45
 }
 
 func (c *GitHubEmailCollector) getJSON(ctx context.Context, endpoint string, destination any) error {

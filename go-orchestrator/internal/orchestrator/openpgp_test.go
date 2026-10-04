@@ -37,6 +37,9 @@ func TestOpenPGPCollectorParsesOnlyExactVerifiedIdentity(t *testing.T) {
 	if profiles[0].DisplayName != "Person Example" || profiles[0].Identifier != "0123456789ABCDEF0123456789ABCDEF01234567" {
 		t.Fatalf("identidade inesperada: %+v", profiles[0])
 	}
+	if profiles[0].EmailAccountScore != 0.95 || profiles[0].AccountPersonScore != 0.7 {
+		t.Fatalf("scores inesperados: %+v", profiles[0])
+	}
 }
 
 func TestParseHKPIndexRejectsDifferentEmail(t *testing.T) {

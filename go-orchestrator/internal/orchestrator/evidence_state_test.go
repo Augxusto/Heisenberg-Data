@@ -42,3 +42,20 @@ func TestCorroboratedFindingKeepsHighestConfidenceAndUniqueSources(t *testing.T)
 		t.Fatalf("achado mesclado = %+v", findings)
 	}
 }
+
+func TestEmailProfileUsesDifferentAssociationScores(t *testing.T) {
+	findings := deduplicate(normalize([]models.ModuleResult{{
+		Source: "github_email",
+		Data: []models.EmailProfile{{
+			DisplayName: "Person Example", ProfileURL: "https://github.com/person",
+			EmailAccountScore: 0.98, AccountPersonScore: 0.55,
+		}},
+	}}))
+	scores := make(map[string]float64)
+	for _, finding := range findings {
+		scores[finding.Type] = finding.Confidence
+	}
+	if scores["profile_url"] != 0.98 || scores["public_name"] != 0.55 {
+		t.Fatalf("scores = %+v", scores)
+	}
+}

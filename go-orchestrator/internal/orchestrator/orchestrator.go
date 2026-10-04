@@ -469,22 +469,27 @@ func normalize(results []models.ModuleResult) []models.Finding {
 
 		case []models.EmailProfile:
 			for _, profile := range data {
+				emailAccountScore := profile.EmailAccountScore
+				if emailAccountScore == 0 {
+					emailAccountScore = profile.Confidence
+				}
+				accountPersonScore := profile.AccountPersonScore
 				if profile.ProfileURL != "" {
 					findings = append(findings, models.Finding{
 						Type: "profile_url", Value: profile.ProfileURL, Sources: []string{r.Source},
-						Confidence: profile.Confidence, FetchedAt: r.FetchedAt,
+						Confidence: emailAccountScore, FetchedAt: r.FetchedAt,
 					})
 				}
 				if profile.DisplayName != "" {
 					findings = append(findings, models.Finding{
 						Type: "public_name", Value: profile.DisplayName, Sources: []string{r.Source},
-						Confidence: profile.Confidence, FetchedAt: r.FetchedAt,
+						Confidence: accountPersonScore, FetchedAt: r.FetchedAt,
 					})
 				}
 				for _, account := range profile.Accounts {
 					findings = append(findings, models.Finding{
 						Type: "profile_url", Value: account.URL, Sources: []string{r.Source + ":" + account.Service},
-						Confidence: profile.Confidence, FetchedAt: r.FetchedAt,
+						Confidence: emailAccountScore, FetchedAt: r.FetchedAt,
 					})
 				}
 			}

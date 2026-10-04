@@ -120,7 +120,8 @@ func parseHKPIndex(reader io.Reader, address, profileURL string) ([]models.Email
 			seen[key] = struct{}{}
 			profiles = append(profiles, models.EmailProfile{
 				Source: "openpgp", Kind: "openpgp", DisplayName: strings.TrimSpace(identity.Name),
-				Identifier: identifier, ProfileURL: profileURL, Confidence: 0.95,
+				Identifier: identifier, ProfileURL: profileURL, EmailAccountScore: 0.95,
+				AccountPersonScore: openPGPPersonScore(identity.Name), Confidence: 0.95,
 			})
 		}
 	}
@@ -128,4 +129,11 @@ func parseHKPIndex(reader io.Reader, address, profileURL string) ([]models.Email
 		return nil, err
 	}
 	return profiles, nil
+}
+
+func openPGPPersonScore(name string) float64 {
+	if strings.TrimSpace(name) == "" {
+		return 0.3
+	}
+	return 0.7
 }

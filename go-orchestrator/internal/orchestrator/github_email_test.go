@@ -50,8 +50,11 @@ func TestGitHubEmailCollectorConfirmsPublicEmailAndCommitMatches(t *testing.T) {
 	if !ok || len(profiles) != 2 {
 		t.Fatalf("resultados = %#v", result.Data)
 	}
-	if profiles[0].Kind != "profile" || profiles[0].Confidence != 1 || profiles[1].Kind != "commit" {
+	if profiles[0].Kind != "profile" || profiles[0].EmailAccountScore != 1 || profiles[0].AccountPersonScore != 0.8 || profiles[1].Kind != "commit" {
 		t.Fatalf("resultados inesperados: %+v", profiles)
+	}
+	if profiles[1].EmailAccountScore != 0.75 || profiles[1].AccountPersonScore != 0.45 {
+		t.Fatalf("scores do commit inesperados: %+v", profiles[1])
 	}
 }
 

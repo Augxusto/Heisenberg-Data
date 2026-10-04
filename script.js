@@ -805,6 +805,8 @@ function getEmailProfiles(job) {
                     username: profile.url ? profile.url.split("/").filter(Boolean).pop() : "",
                     profile_url: profile.url,
                     display_name: profile.platform,
+                    email_account_score: 0.25,
+                    account_person_score: 0,
                     confidence: 0.35
                 };
             });
@@ -905,6 +907,11 @@ function renderEmailProfiles(container, profiles) {
             meta.textContent = details.join(" · ");
             card.appendChild(meta);
         }
+        const scores = document.createElement("div");
+        scores.className = "breach-metrics association-scores";
+        appendBreachMetric(scores, "Email → conta", formatScore(profile.email_account_score, profile.confidence));
+        appendBreachMetric(scores, "Conta → pessoa", formatScore(profile.account_person_score, 0));
+        card.appendChild(scores);
         if (profile.bio) {
             const bio = document.createElement("p");
             bio.className = "breach-message";
@@ -922,6 +929,13 @@ function renderEmailProfiles(container, profiles) {
         });
         container.appendChild(card);
     });
+}
+
+
+function formatScore(value, fallback) {
+
+    const score = Number.isFinite(value) ? value : fallback;
+    return Math.round((score || 0) * 100) + "%";
 }
 
 

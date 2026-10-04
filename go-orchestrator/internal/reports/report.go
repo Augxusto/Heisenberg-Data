@@ -44,6 +44,7 @@ type Document struct {
 	Warnings      []string                  `json:"warnings"`
 	Pivots        models.PivotProgress      `json:"pivots"`
 	EmailAnalysis *models.EmailAnalysis     `json:"email_analysis,omitempty"`
+	EmailProfiles []models.EmailProfile     `json:"email_profiles,omitempty"`
 	BreachReport  *models.EmailBreachReport `json:"breach_report,omitempty"`
 	CNPJReport    *models.CNPJReport        `json:"cnpj_report,omitempty"`
 }
@@ -109,6 +110,7 @@ func Build(job *models.Job, view View, generatedAt time.Time) Document {
 			CreatedAt: job.CreatedAt, UpdatedAt: job.UpdatedAt, Error: job.Error,
 		},
 		EmailAnalysis: cloneEmailAnalysis(job.EmailAnalysis),
+		EmailProfiles: reportEmailProfiles(job.Raw),
 		BreachReport:  cloneBreachReport(job.BreachReport),
 		CNPJReport:    cloneCNPJReport(job.CNPJReport),
 		Warnings:      reportWarnings(job),
@@ -306,4 +308,20 @@ func cloneCNPJReport(value *models.CNPJReport) *models.CNPJReport {
 	copy := *value
 	copy.SecondaryActivities = append([]models.CNPJActivity(nil), value.SecondaryActivities...)
 	return &copy
+}
+
+func reportEmailProfiles(results []models.ModuleResult) []models.EmailProfile {
+	var profiles []models.EmailProfile
+	for _, result := range results {
+		items, ok := result.Data.([]models.EmailProfile)
+		if !ok {
+			continue
+		}
+		for _, item := range items {
+			copy := item
+			copy.Accounts = append([]models.PublicAccount(nil), item.Accounts...)
+			profiles = append(profiles, copy)
+		}
+	}
+	return profiles
 }

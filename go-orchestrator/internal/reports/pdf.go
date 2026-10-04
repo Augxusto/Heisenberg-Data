@@ -146,6 +146,26 @@ func (r *pdfRenderer) specializedAnalysis() {
 		r.keyValue("Recebe email", yesNo(analysis.ReceivesEmail)+" - DNS: "+analysis.MXStatus)
 		r.keyValue("Pivô sugerido", analysis.SuggestedPivot)
 	}
+	if len(r.document.EmailProfiles) > 0 {
+		r.section("Associações públicas do email")
+		for _, profile := range r.document.EmailProfiles {
+			label := profile.DisplayName
+			if label == "" {
+				label = profile.Username
+			}
+			if label == "" {
+				label = profile.ProfileURL
+			}
+			r.pdf.SetTextColor(24, 39, 56)
+			r.pdf.SetFont("Helvetica", "B", 9)
+			r.pdf.MultiCell(0, lineHeight, r.t(label), "", "L", false)
+			scores := fmt.Sprintf("%s | email-conta %.0f%% | conta-pessoa %.0f%%", profile.Source, profile.EmailAccountScore*100, profile.AccountPersonScore*100)
+			r.pdf.SetTextColor(72, 88, 103)
+			r.pdf.SetFont("Helvetica", "", 8)
+			r.pdf.MultiCell(0, 4, r.t(scores), "", "L", false)
+			r.pdf.Ln(1)
+		}
+	}
 	if breach := r.document.BreachReport; breach != nil {
 		r.section("Exposição histórica conhecida")
 		r.keyValue("Fonte", breach.Source)

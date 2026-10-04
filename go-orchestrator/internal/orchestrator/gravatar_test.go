@@ -47,6 +47,9 @@ func TestGravatarCollectorUsesSHA256AndMapsPublicProfile(t *testing.T) {
 	if profile.DisplayName != "Example Person" || profile.ProfileURL != "https://gravatar.com/example" || len(profile.Accounts) != 1 {
 		t.Fatalf("perfil inesperado: %+v", profile)
 	}
+	if profile.EmailAccountScore != 0.95 || profile.AccountPersonScore != 0.75 {
+		t.Fatalf("scores inesperados: %+v", profile)
+	}
 }
 
 func TestGravatarCollectorTreatsNotFoundAsEmpty(t *testing.T) {

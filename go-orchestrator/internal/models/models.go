@@ -160,18 +160,20 @@ type PublicAccount struct {
 }
 
 type EmailProfile struct {
-	Source      string          `json:"source"`
-	Kind        string          `json:"kind,omitempty"`
-	DisplayName string          `json:"display_name,omitempty"`
-	Username    string          `json:"username,omitempty"`
-	Identifier  string          `json:"identifier,omitempty"`
-	ProfileURL  string          `json:"profile_url"`
-	AvatarURL   string          `json:"avatar_url,omitempty"`
-	Bio         string          `json:"bio,omitempty"`
-	Location    string          `json:"location,omitempty"`
-	Company     string          `json:"company,omitempty"`
-	Accounts    []PublicAccount `json:"accounts,omitempty"`
-	Confidence  float64         `json:"confidence"`
+	Source             string          `json:"source"`
+	Kind               string          `json:"kind,omitempty"`
+	DisplayName        string          `json:"display_name,omitempty"`
+	Username           string          `json:"username,omitempty"`
+	Identifier         string          `json:"identifier,omitempty"`
+	ProfileURL         string          `json:"profile_url"`
+	AvatarURL          string          `json:"avatar_url,omitempty"`
+	Bio                string          `json:"bio,omitempty"`
+	Location           string          `json:"location,omitempty"`
+	Company            string          `json:"company,omitempty"`
+	Accounts           []PublicAccount `json:"accounts,omitempty"`
+	EmailAccountScore  float64         `json:"email_account_score"`
+	AccountPersonScore float64         `json:"account_person_score"`
+	Confidence         float64         `json:"confidence"` // compatibilidade: associação email-conta
 }
 
 type CNPJLookupStatus string

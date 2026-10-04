@@ -18,18 +18,26 @@ func TestBuildTechnicalReportIncludesProvenanceWithoutRawPayloads(t *testing.T) 
 			Type: "username_candidate", Value: "person", Sources: []string{"email_analysis"},
 			Confidence: 0.25, FetchedAt: now.Add(-30 * time.Second),
 		}},
-		Raw: []models.ModuleResult{{
-			Source: "gravatar", URL: "https://api.gravatar.com/v3/profiles/hash",
-			Data: map[string]string{"must_not": "appear"}, FetchedAt: now.Add(-20 * time.Second),
-		}},
+		Raw: []models.ModuleResult{
+			{
+				Source: "gravatar", URL: "https://api.gravatar.com/v3/profiles/hash",
+				Data: map[string]string{"must_not": "appear"}, FetchedAt: now.Add(-20 * time.Second),
+			},
+			{
+				Source: "github_email", Data: []models.EmailProfile{{
+					DisplayName: "Person Example", ProfileURL: "https://github.com/person",
+					EmailAccountScore: .98, AccountPersonScore: .55,
+				}}, FetchedAt: now.Add(-10 * time.Second),
+			},
+		},
 		Pivots: models.PivotProgress{MaxDepth: 2, TargetBudget: 6, Scheduled: 1, Completed: 1, DeepestLevel: 1},
 	}
 
 	document := Build(job, ViewTechnical, now)
-	if len(document.Modules) != 1 || document.Modules[0].Source != "gravatar" {
+	if len(document.Modules) != 2 || document.Modules[0].Source != "gravatar" {
 		t.Fatalf("módulos = %+v", document.Modules)
 	}
-	if len(document.Timeline) != 3 || len(document.Sources) != 1 {
+	if len(document.Timeline) != 4 || len(document.Sources) != 1 {
 		t.Fatalf("timeline/fontes inesperadas: %+v / %+v", document.Timeline, document.Sources)
 	}
 	if document.Findings[0].ConfidenceLabel != "baixa" || document.Findings[0].ConfidenceWarning == "" {
@@ -37,6 +45,9 @@ func TestBuildTechnicalReportIncludesProvenanceWithoutRawPayloads(t *testing.T) 
 	}
 	if document.Pivots.Scheduled != 1 || document.Pivots.Completed != 1 {
 		t.Fatalf("pivôs = %+v", document.Pivots)
+	}
+	if len(document.EmailProfiles) != 1 || document.EmailProfiles[0].EmailAccountScore != .98 || document.EmailProfiles[0].AccountPersonScore != .55 {
+		t.Fatalf("perfis de email = %+v", document.EmailProfiles)
 	}
 	encoded, err := json.Marshal(document)
 	if err != nil {
