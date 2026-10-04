@@ -118,6 +118,7 @@ O XposedOrNot recebe o email completo na URL. Use essa consulta somente para ema
 - Cada achado recebe uma faixa de confiança legível e, quando necessário, um aviso específico sobre a limitação do sinal.
 - Os payloads brutos retornados pelas APIs externas não entram no arquivo exportado.
 - O PDF usa cabeçalho, métricas, seções legíveis, paginação e links clicáveis para as fontes públicas.
+- A interface permite escolher resumo ou relatório técnico e baixar JSON ou PDF sem expor a API key na URL.
 
 ## Fontes e APIs
 

@@ -400,6 +400,111 @@ body.has-results .container {
     contain-intrinsic-size: 150px;
 }
 
+.report-export {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.85rem 1.25rem;
+    align-items: center;
+    margin-bottom: 0.9rem;
+    padding: 0.9rem 1rem;
+    border: 1px solid rgba(86, 229, 245, 0.18);
+    border-radius: 12px;
+    background: linear-gradient(120deg, rgba(34, 211, 238, 0.07), rgba(74, 222, 128, 0.035));
+}
+
+.report-export-copy strong,
+.report-export-copy span {
+    display: block;
+}
+
+.report-export-copy strong {
+    margin-bottom: 0.25rem;
+    color: #b8f5ff;
+    font-size: 0.78rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.report-export-copy span,
+.report-export-message {
+    color: var(--text-muted);
+    font-size: 0.68rem;
+    line-height: 1.45;
+}
+
+.report-export-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    align-items: end;
+    justify-content: flex-end;
+}
+
+.report-export-controls label {
+    display: grid;
+    gap: 0.2rem;
+    color: var(--text-muted);
+    font-size: 0.58rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.report-export-controls select,
+.report-export-button {
+    min-height: 36px;
+    border: 1px solid rgba(86, 229, 245, 0.22);
+    border-radius: 8px;
+    background: rgba(2, 10, 16, 0.72);
+    color: #b9dce4;
+    font: 700 0.66rem 'Montserrat', sans-serif;
+}
+
+.report-export-controls select {
+    padding: 0 1.8rem 0 0.65rem;
+}
+
+.report-export-button {
+    padding: 0 0.8rem;
+    cursor: pointer;
+}
+
+.report-export-button:hover,
+.report-export-button:focus-visible {
+    border-color: rgba(86, 229, 245, 0.52);
+    color: #8ce8f6;
+    outline: none;
+}
+
+.report-export-button:disabled {
+    cursor: wait;
+    opacity: 0.6;
+}
+
+.report-export-message {
+    grid-column: 1 / -1;
+    min-height: 1em;
+    color: #8fddec;
+}
+
+@media (max-width: 720px) {
+    .report-export {
+        grid-template-columns: 1fr;
+    }
+
+    .report-export-controls {
+        justify-content: stretch;
+    }
+
+    .report-export-controls label,
+    .report-export-button {
+        flex: 1 1 130px;
+    }
+
+    .report-export-controls select {
+        width: 100%;
+    }
+}
+
 .result-card .result-source {
     display: flex;
     align-items: flex-start;

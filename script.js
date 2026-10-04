@@ -364,6 +364,7 @@ function renderResults(job) {
 
     resultsContainer.classList.remove("is-live");
     resultsContainer.innerHTML = "";
+	appendReportExport(job);
 
     const usernameProfiles = getUsernameProfiles(job);
 
@@ -425,6 +426,111 @@ function renderResults(job) {
             resultsContainer.scrollTop = previousScrollTop;
         }
     );
+}
+
+
+function appendReportExport(job) {
+
+    if (!job || !job.id) {
+        return;
+    }
+
+    const toolbar = document.createElement("section");
+    toolbar.className = "report-export";
+    toolbar.setAttribute("aria-label", "Exportar relatório");
+
+    const copy = document.createElement("div");
+    copy.className = "report-export-copy";
+    const heading = document.createElement("strong");
+    heading.textContent = "Exportar relatório";
+    const description = document.createElement("span");
+    description.textContent = "Resumo para leitura rápida ou técnico com evidências, módulos e linha do tempo.";
+    copy.appendChild(heading);
+    copy.appendChild(description);
+
+    const controls = document.createElement("div");
+    controls.className = "report-export-controls";
+    const label = document.createElement("label");
+    label.textContent = "Conteúdo";
+    const view = document.createElement("select");
+    view.setAttribute("aria-label", "Conteúdo do relatório");
+    [
+        ["summary", "Resumo"],
+        ["technical", "Técnico"]
+    ].forEach(function (entry) {
+        const option = document.createElement("option");
+        option.value = entry[0];
+        option.textContent = entry[1];
+        view.appendChild(option);
+    });
+    label.appendChild(view);
+    controls.appendChild(label);
+
+    [
+        ["json", "Baixar JSON"],
+        ["pdf", "Baixar PDF"]
+    ].forEach(function (entry) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "report-export-button";
+        button.textContent = entry[1];
+        button.addEventListener("click", function () {
+            downloadReport(job.id, entry[0], view.value, button, message);
+        });
+        controls.appendChild(button);
+    });
+
+    const message = document.createElement("span");
+    message.className = "report-export-message";
+    message.setAttribute("role", "status");
+    message.setAttribute("aria-live", "polite");
+
+    toolbar.appendChild(copy);
+    toolbar.appendChild(controls);
+    toolbar.appendChild(message);
+    resultsContainer.appendChild(toolbar);
+}
+
+
+async function downloadReport(jobId, format, view, button, message) {
+
+    const originalLabel = button.textContent;
+    button.disabled = true;
+    button.setAttribute("aria-busy", "true");
+    button.textContent = "Preparando...";
+    message.textContent = "";
+
+    try {
+        const response = await apiFetch(
+            API_BASE + "/investigate/" + encodeURIComponent(jobId) + "/export/" + format +
+            "?view=" + encodeURIComponent(view)
+        );
+        if (!response.ok) {
+            const body = await safeJson(response);
+            throw new Error(body.error || ("falha ao exportar (status " + response.status + ")"));
+        }
+
+        const blob = await response.blob();
+        const disposition = response.headers.get("Content-Disposition") || "";
+        const match = disposition.match(/filename="?([^";]+)"?/i);
+        const filename = match ? match[1] : "heisenberg-report-" + view + "." + format;
+        const downloadURL = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = downloadURL;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(function () { URL.revokeObjectURL(downloadURL); }, 1_000);
+        message.textContent = "Download iniciado.";
+    } catch (error) {
+        console.error("Falha ao exportar relatório:", error);
+        message.textContent = "Erro: " + error.message;
+    } finally {
+        button.disabled = false;
+        button.removeAttribute("aria-busy");
+        button.textContent = originalLabel;
+    }
 }
 
 
