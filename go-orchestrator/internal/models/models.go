@@ -10,6 +10,7 @@ const (
 	TargetIdentifier TargetType = "identifier"
 	TargetDomain     TargetType = "domain"
 	TargetPerson     TargetType = "person"
+	TargetEmail      TargetType = "email"
 )
 
 // PersonTarget guarda somente o contexto fornecido pelo usuário. Esses dados
@@ -88,6 +89,42 @@ type PersonCandidate struct {
 	Contradictions []string           `json:"contradictions,omitempty"`
 }
 
+// BreachLookupStatus descreve somente o estado da consulta de exposição. Um
+// resultado positivo não é um indicador de má reputação do titular.
+type BreachLookupStatus string
+
+const (
+	BreachStatusFound         BreachLookupStatus = "found"
+	BreachStatusNotFound      BreachLookupStatus = "not_found"
+	BreachStatusNotConfigured BreachLookupStatus = "not_configured"
+	BreachStatusError         BreachLookupStatus = "error"
+)
+
+// EmailBreach contém apenas metadados públicos do incidente. O sistema nunca
+// solicita nem armazena credenciais ou o conteúdo do vazamento.
+type EmailBreach struct {
+	Name             string   `json:"name"`
+	Title            string   `json:"title,omitempty"`
+	Domain           string   `json:"domain,omitempty"`
+	BreachDate       string   `json:"breach_date,omitempty"`
+	AddedDate        string   `json:"added_date,omitempty"`
+	DataClasses      []string `json:"data_classes,omitempty"`
+	PasswordsExposed bool     `json:"passwords_exposed"`
+	Verified         bool     `json:"verified"`
+	Sensitive        bool     `json:"sensitive"`
+}
+
+type EmailBreachReport struct {
+	Status          BreachLookupStatus `json:"status"`
+	Source          string             `json:"source"`
+	CheckedAt       time.Time          `json:"checked_at"`
+	Count           int                `json:"count"`
+	FirstBreachDate string             `json:"first_breach_date,omitempty"`
+	LastBreachDate  string             `json:"last_breach_date,omitempty"`
+	Breaches        []EmailBreach      `json:"breaches,omitempty"`
+	Message         string             `json:"message,omitempty"`
+}
+
 // JobProgress permite que a interface acompanhe coletores demorados sem
 // esperar o relatório inteiro ficar pronto.
 type JobProgress struct {
@@ -102,19 +139,20 @@ type JobProgress struct {
 
 // Job representa uma investigação completa, do disparo até o relatório final.
 type Job struct {
-	ID         string            `json:"id"`
-	Target     string            `json:"target"`
-	TargetType TargetType        `json:"target_type"`
-	Person     *PersonTarget     `json:"person,omitempty"`
-	Status     JobStatus         `json:"status"`
-	CreatedAt  time.Time         `json:"created_at"`
-	UpdatedAt  time.Time         `json:"updated_at"`
-	Raw        []ModuleResult    `json:"raw,omitempty"`
-	Findings   []Finding         `json:"findings,omitempty"`
-	Evidence   []Evidence        `json:"evidence,omitempty"`
-	Candidates []PersonCandidate `json:"candidates,omitempty"`
-	Progress   JobProgress       `json:"progress"`
-	Error      string            `json:"error,omitempty"`
+	ID           string             `json:"id"`
+	Target       string             `json:"target"`
+	TargetType   TargetType         `json:"target_type"`
+	Person       *PersonTarget      `json:"person,omitempty"`
+	Status       JobStatus          `json:"status"`
+	CreatedAt    time.Time          `json:"created_at"`
+	UpdatedAt    time.Time          `json:"updated_at"`
+	Raw          []ModuleResult     `json:"raw,omitempty"`
+	Findings     []Finding          `json:"findings,omitempty"`
+	Evidence     []Evidence         `json:"evidence,omitempty"`
+	Candidates   []PersonCandidate  `json:"candidates,omitempty"`
+	BreachReport *EmailBreachReport `json:"breach_report,omitempty"`
+	Progress     JobProgress        `json:"progress"`
+	Error        string             `json:"error,omitempty"`
 }
 
 // UsernameProfile registra o resultado de uma plataforma individual. Manter

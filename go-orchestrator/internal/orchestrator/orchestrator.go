@@ -79,6 +79,11 @@ func (o *Orchestrator) GetJob(id string) (*models.Job, bool) {
 	snapshot.Findings = append([]models.Finding(nil), job.Findings...)
 	snapshot.Evidence = append([]models.Evidence(nil), job.Evidence...)
 	snapshot.Candidates = append([]models.PersonCandidate(nil), job.Candidates...)
+	if job.BreachReport != nil {
+		reportCopy := *job.BreachReport
+		reportCopy.Breaches = append([]models.EmailBreach(nil), job.BreachReport.Breaches...)
+		snapshot.BreachReport = &reportCopy
+	}
 	return &snapshot, true
 }
 
@@ -104,6 +109,7 @@ func (o *Orchestrator) runJob(jobID string) {
 	if storedJob, exists := o.jobs[jobID]; exists {
 		storedJob.Raw = results
 		storedJob.Findings = findings
+		storedJob.BreachReport = extractBreachReport(results)
 		if target.Type == models.TargetPerson && target.Person != nil {
 			storedJob.Candidates = ResolvePeople(*target.Person, storedJob.Evidence)
 		}
@@ -286,6 +292,11 @@ func normalize(results []models.ModuleResult) []models.Finding {
 				})
 			}
 
+		case models.EmailBreachReport:
+			// Exposição fica em uma seção própria do relatório e nunca entra no
+			// score de identidade ou reputação.
+			continue
+
 		default:
 			// Fallback: fontes que ainda não têm parsing dedicado (ex:
 			// HTML bruto vindo do serviço Python) entram como "raw" até você
@@ -303,6 +314,17 @@ func normalize(results []models.ModuleResult) []models.Finding {
 	}
 
 	return findings
+}
+
+func extractBreachReport(results []models.ModuleResult) *models.EmailBreachReport {
+	for _, result := range results {
+		if report, ok := result.Data.(models.EmailBreachReport); ok {
+			copy := report
+			copy.Breaches = append([]models.EmailBreach(nil), report.Breaches...)
+			return &copy
+		}
+	}
+	return nil
 }
 
 func normalizeHost(host string) string {

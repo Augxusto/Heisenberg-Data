@@ -60,6 +60,23 @@ func TestBuildTargetCreatesPersonWithContext(t *testing.T) {
 	}
 }
 
+func TestBuildTargetRecognizesEmail(t *testing.T) {
+	target, err := buildTarget(models.InvestigateRequest{Target: "person@example.com", TargetType: "email"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if target.Type != models.TargetEmail || target.Value != "person@example.com" {
+		t.Fatalf("alvo de email inválido: %#v", target)
+	}
+}
+
+func TestBuildTargetRejectsDisplayNameAsEmail(t *testing.T) {
+	_, err := buildTarget(models.InvestigateRequest{Target: "Person <person@example.com>", TargetType: "email"})
+	if err == nil {
+		t.Fatal("email com display name deveria ser rejeitado")
+	}
+}
+
 func TestInvestigateRejectsOversizedPersonContext(t *testing.T) {
 	handler := newMux(orchestrator.New(), middleware.NewRateLimiter(2, time.Minute))
 	body, _ := json.Marshal(models.InvestigateRequest{

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/mail"
 	"os"
 	"strings"
 	"time"
@@ -30,8 +31,9 @@ func main() {
 	githubPeople := orchestrator.NewGitHubPersonCollector(getEnv("GITHUB_TOKEN", ""))
 	searxngPeople := orchestrator.NewSearXNGPersonCollector(getEnv("SEARXNG_URL", ""))
 	wikidataPeople := orchestrator.NewWikidataPersonCollector()
+	hibp := orchestrator.NewHIBPCollector(getEnv("HIBP_API_KEY", ""), getEnv("HIBP_USER_AGENT", "Heisenberg-Data/1.0"))
 
-	orch := orchestrator.New(crtSh, certspotter, usernameRecon, githubPeople, searxngPeople, wikidataPeople)
+	orch := orchestrator.New(crtSh, certspotter, usernameRecon, githubPeople, searxngPeople, wikidataPeople, hibp)
 	apiKey := getEnv("API_KEY", "")
 	rateLimit := NewRateLimiterFromEnv()
 
@@ -164,15 +166,16 @@ func handleStatus(orch *orchestrator.Orchestrator) http.HandlerFunc {
 
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
-			"job_id":      job.ID,
-			"status":      job.Status,
-			"target":      job.Target,
-			"target_type": job.TargetType,
-			"progress":    job.Progress,
-			"findings":    job.Findings,
-			"evidence":    job.Evidence,
-			"candidates":  job.Candidates,
-			"updated_at":  job.UpdatedAt,
+			"job_id":        job.ID,
+			"status":        job.Status,
+			"target":        job.Target,
+			"target_type":   job.TargetType,
+			"progress":      job.Progress,
+			"findings":      job.Findings,
+			"evidence":      job.Evidence,
+			"candidates":    job.Candidates,
+			"breach_report": job.BreachReport,
+			"updated_at":    job.UpdatedAt,
 		})
 	}
 }
@@ -188,16 +191,22 @@ func buildTarget(req models.InvestigateRequest) (models.Target, error) {
 		targetType = models.TargetPerson
 	case "url":
 		targetType = models.TargetDomain
-	case "email", "cpf", "cnpj":
+	case "cpf", "cnpj":
 		targetType = models.TargetUnknown
 	case "":
 		targetType = inferTargetType(value)
-	case models.TargetPerson, models.TargetDomain, models.TargetUsername, models.TargetIdentifier, models.TargetUnknown:
+	case models.TargetPerson, models.TargetDomain, models.TargetUsername, models.TargetIdentifier, models.TargetEmail, models.TargetUnknown:
 	default:
 		return models.Target{}, fmt.Errorf("target_type não suportado")
 	}
 
 	target := models.Target{Type: targetType, Value: value}
+	if targetType == models.TargetEmail {
+		address, parseErr := mail.ParseAddress(value)
+		if parseErr != nil || address.Address != value {
+			return models.Target{}, fmt.Errorf("informe um endereço de email válido")
+		}
+	}
 	if targetType == models.TargetPerson {
 		person := req.Context
 		if person == nil {
@@ -216,6 +225,9 @@ func buildTarget(req models.InvestigateRequest) (models.Target, error) {
 }
 
 func inferTargetType(value string) models.TargetType {
+	if address, err := mail.ParseAddress(value); err == nil && address.Address == value && strings.Contains(value, "@") {
+		return models.TargetEmail
+	}
 	if strings.HasPrefix(value, "@") {
 		return models.TargetUsername
 	}
