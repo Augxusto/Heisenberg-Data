@@ -31,9 +31,9 @@ func main() {
 	githubPeople := orchestrator.NewGitHubPersonCollector(getEnv("GITHUB_TOKEN", ""))
 	searxngPeople := orchestrator.NewSearXNGPersonCollector(getEnv("SEARXNG_URL", ""))
 	wikidataPeople := orchestrator.NewWikidataPersonCollector()
-	hibp := orchestrator.NewHIBPCollector(getEnv("HIBP_API_KEY", ""), getEnv("HIBP_USER_AGENT", "Heisenberg-Data/1.0"))
+	xposedOrNot := orchestrator.NewXposedOrNotCollector()
 
-	orch := orchestrator.New(crtSh, certspotter, usernameRecon, githubPeople, searxngPeople, wikidataPeople, hibp)
+	orch := orchestrator.New(crtSh, certspotter, usernameRecon, githubPeople, searxngPeople, wikidataPeople, xposedOrNot)
 	apiKey := getEnv("API_KEY", "")
 	rateLimit := NewRateLimiterFromEnv()
 

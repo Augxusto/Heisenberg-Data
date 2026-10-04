@@ -94,10 +94,9 @@ type PersonCandidate struct {
 type BreachLookupStatus string
 
 const (
-	BreachStatusFound         BreachLookupStatus = "found"
-	BreachStatusNotFound      BreachLookupStatus = "not_found"
-	BreachStatusNotConfigured BreachLookupStatus = "not_configured"
-	BreachStatusError         BreachLookupStatus = "error"
+	BreachStatusFound    BreachLookupStatus = "found"
+	BreachStatusNotFound BreachLookupStatus = "not_found"
+	BreachStatusError    BreachLookupStatus = "error"
 )
 
 // EmailBreach contém apenas metadados públicos do incidente. O sistema nunca
