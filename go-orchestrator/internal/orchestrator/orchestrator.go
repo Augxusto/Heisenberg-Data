@@ -39,6 +39,7 @@ type Orchestrator struct {
 	jobTimeout      time.Duration
 	maxPivotDepth   int
 	maxPivotTargets int
+	cancels         map[string]context.CancelFunc
 }
 
 type Config struct {
@@ -88,6 +89,7 @@ func NewWithConfig(config Config, collectors ...Collector) *Orchestrator {
 		jobTimeout:      config.JobTimeout,
 		maxPivotDepth:   config.MaxPivotDepth,
 		maxPivotTargets: config.MaxPivotTargets,
+		cancels:         make(map[string]context.CancelFunc),
 	}
 }
 
@@ -152,6 +154,20 @@ func (o *Orchestrator) GetJob(id string) (*models.Job, bool) {
 	return &snapshot, true
 }
 
+func (o *Orchestrator) DeleteJob(id string) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if _, exists := o.jobs[id]; !exists {
+		return false
+	}
+	if cancel := o.cancels[id]; cancel != nil {
+		cancel()
+		delete(o.cancels, id)
+	}
+	delete(o.jobs, id)
+	return true
+}
+
 func (o *Orchestrator) runQueuedJob(jobID string) {
 	o.jobSlots <- struct{}{}
 	defer func() { <-o.jobSlots }()
@@ -168,7 +184,12 @@ func (o *Orchestrator) runJob(jobID string) {
 	o.setStatus(jobID, models.StatusRunning)
 
 	ctx, cancel := context.WithTimeout(context.Background(), o.jobTimeout)
+	if !o.registerJobCancel(jobID, cancel) {
+		cancel()
+		return
+	}
 	defer cancel()
+	defer o.unregisterJobCancel(jobID)
 
 	target := models.Target{Type: job.TargetType, Value: job.Target, Person: job.Person}
 	results := o.collectAll(ctx, target, jobID)
@@ -196,6 +217,22 @@ func (o *Orchestrator) runJob(jobID string) {
 		storedJob.UpdatedAt = time.Now()
 	}
 	o.mu.Unlock()
+}
+
+func (o *Orchestrator) registerJobCancel(jobID string, cancel context.CancelFunc) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if _, exists := o.jobs[jobID]; !exists {
+		return false
+	}
+	o.cancels[jobID] = cancel
+	return true
+}
+
+func (o *Orchestrator) unregisterJobCancel(jobID string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	delete(o.cancels, jobID)
 }
 
 // collectDerived executa apenas um nível de pivô. Collectors progressivos são

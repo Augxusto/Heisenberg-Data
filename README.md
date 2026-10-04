@@ -108,6 +108,7 @@ O XposedOrNot recebe o email completo na URL. Use essa consulta somente para ema
 
 - Jobs assíncronos com identificador UUID, timeout configurável e fila com limite global de concorrência.
 - Relatórios concluídos expiram da memória após um TTL configurável de 24 horas por padrão.
+- Permite excluir imediatamente uma investigação pela interface ou pela API; jobs em execução são cancelados.
 - Collectors compatíveis executados concorrentemente.
 - Fila de pivôs com deduplicação global no job, profundidade máxima e orçamento de alvos derivados.
 - Contadores de pivôs agendados, concluídos e descartados disponíveis na API, interface e relatórios.
@@ -400,4 +401,4 @@ Os testes cobrem rate limiting, CORS, validação de contexto, geração de vari
 - Browser isolado com Playwright para fontes que realmente exigem JavaScript.
 - Métricas de cobertura, precisão, falsos positivos, latência e custo por collector.
 - Testes end-to-end da interface e observabilidade com logs estruturados.
-- Política de retenção, exclusão por investigação e atendimento aos direitos do titular.
+- Formalizar atendimento aos demais direitos do titular e políticas diferentes por categoria de dado.

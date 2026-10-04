@@ -217,3 +217,34 @@ func TestPDFExportReturnsAttachment(t *testing.T) {
 		t.Fatal("resposta não contém um PDF")
 	}
 }
+
+func TestDeleteInvestigationRemovesReport(t *testing.T) {
+	orch := orchestrator.New()
+	job := orch.StartJob(models.Target{Type: models.TargetDomain, Value: "example.com"})
+	deadline := time.Now().Add(time.Second)
+	for {
+		current, ok := orch.GetJob(job.ID)
+		if ok && current.Status == models.StatusDone {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("job não terminou")
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	handler := newMux(orch, middleware.NewRateLimiter(2, time.Minute))
+	request := httptest.NewRequest(http.MethodDelete, "/investigate/"+job.ID, nil)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusNoContent {
+		t.Fatalf("exclusão retornou %d: %s", response.Code, response.Body.String())
+	}
+
+	request = httptest.NewRequest(http.MethodGet, "/investigate/"+job.ID+"/report", nil)
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("relatório excluído retornou %d", response.Code)
+	}
+}

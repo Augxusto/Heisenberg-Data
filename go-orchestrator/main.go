@@ -91,6 +91,7 @@ func newMux(orch *orchestrator.Orchestrator, rateLimit *middleware.RateLimiter) 
 	mux.HandleFunc("GET /investigate/{id}/report", handleReport(orch))
 	mux.HandleFunc("GET /investigate/{id}/export/json", handleJSONExport(orch))
 	mux.HandleFunc("GET /investigate/{id}/export/pdf", handlePDFExport(orch))
+	mux.HandleFunc("DELETE /investigate/{id}", handleDeleteInvestigation(orch))
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte(`{"status":"ok"}`))
@@ -161,7 +162,7 @@ func withCORS(next http.Handler) http.Handler {
 				break
 			}
 		}
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-API-Key")
 
 		if r.Method == http.MethodOptions {
@@ -404,6 +405,17 @@ func handlePDFExport(orch *orchestrator.Orchestrator) http.HandlerFunc {
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
 		w.Header().Set("Cache-Control", "no-store")
 		w.Write(buffer.Bytes())
+	}
+}
+
+func handleDeleteInvestigation(orch *orchestrator.Orchestrator) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !orch.DeleteJob(r.PathValue("id")) {
+			http.Error(w, `{"error":"job não encontrado"}`, http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusNoContent)
 	}
 }
 

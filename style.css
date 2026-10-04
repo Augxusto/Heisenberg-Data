@@ -480,6 +480,17 @@ body.has-results .container {
     opacity: 0.6;
 }
 
+.report-export-button.danger {
+    border-color: rgba(255, 99, 99, 0.28);
+    color: #ff9a9a;
+}
+
+.report-export-button.danger:hover,
+.report-export-button.danger:focus-visible {
+    border-color: rgba(255, 99, 99, 0.58);
+    color: #ffc1c1;
+}
+
 .report-export-message {
     grid-column: 1 / -1;
     min-height: 1em;

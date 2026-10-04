@@ -516,6 +516,15 @@ function appendReportExport(job) {
         controls.appendChild(button);
     });
 
+    const deleteButton = document.createElement("button");
+    deleteButton.type = "button";
+    deleteButton.className = "report-export-button danger";
+    deleteButton.textContent = "Excluir investigação";
+    deleteButton.addEventListener("click", function () {
+        deleteInvestigation(job.id, deleteButton, message);
+    });
+    controls.appendChild(deleteButton);
+
     const message = document.createElement("span");
     message.className = "report-export-message";
     message.setAttribute("role", "status");
@@ -525,6 +534,29 @@ function appendReportExport(job) {
     toolbar.appendChild(controls);
     toolbar.appendChild(message);
     resultsContainer.appendChild(toolbar);
+}
+
+
+async function deleteInvestigation(jobId, button, message) {
+
+    if (!window.confirm("Excluir permanentemente esta investigação da memória do servidor?")) {
+        return;
+    }
+    button.disabled = true;
+    button.textContent = "Excluindo...";
+    try {
+        const response = await apiFetch(API_BASE + "/investigate/" + encodeURIComponent(jobId), { method: "DELETE" });
+        if (!response.ok) {
+            const body = await safeJson(response);
+            throw new Error(body.error || ("falha ao excluir (status " + response.status + ")"));
+        }
+        resultsContainer.innerHTML = "";
+        setStatus("Investigação excluída.", false);
+    } catch (error) {
+        message.textContent = "Erro: " + error.message;
+        button.disabled = false;
+        button.textContent = "Excluir investigação";
+    }
 }
 
 
