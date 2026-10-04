@@ -18,9 +18,11 @@ services:
     environment:
       SCRAPER_SERVICE_URL: "http://scraper-service:8000"
       API_KEY: "${API_KEY:-}"
+      APP_ENV: "${APP_ENV:-development}"
       GITHUB_TOKEN: "${GITHUB_TOKEN:-}"
       SEARXNG_URL: "http://searxng:8080"
-      CORS_ALLOW_ORIGIN: "${CORS_ALLOW_ORIGIN:-*}"
+      CORS_ALLOW_ORIGIN: "${CORS_ALLOW_ORIGIN:-http://localhost:5500,http://127.0.0.1:5500,null}"
+      TRUSTED_PROXY_CIDRS: "${TRUSTED_PROXY_CIDRS:-}"
       RATE_LIMIT_REQUESTS: "${RATE_LIMIT_REQUESTS:-10}"
       RATE_LIMIT_WINDOW_SECONDS: "${RATE_LIMIT_WINDOW_SECONDS:-60}"
       JOB_MAX_CONCURRENT: "${JOB_MAX_CONCURRENT:-4}"

@@ -6,8 +6,11 @@
 package middleware
 
 import (
+	"crypto/subtle"
+	"fmt"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 )
@@ -30,7 +33,7 @@ func APIKeyAuth(expectedKey string, next http.Handler) http.Handler {
 		}
 
 		got := r.Header.Get("X-API-Key")
-		if got == "" || got != expectedKey {
+		if got == "" || subtle.ConstantTimeCompare([]byte(got), []byte(expectedKey)) != 1 {
 			http.Error(w, `{"error":"API key inválida ou ausente"}`, http.StatusUnauthorized)
 			return
 		}
@@ -48,6 +51,7 @@ type RateLimiter struct {
 	requests map[string]*window
 	limit    int
 	interval time.Duration
+	trusted  []*net.IPNet
 }
 
 type window struct {
@@ -58,16 +62,50 @@ type window struct {
 // NewRateLimiter cria um limitador que permite até `limit` requisições por
 // `interval`, por IP.
 func NewRateLimiter(limit int, interval time.Duration) *RateLimiter {
+	rl, _ := NewRateLimiterWithTrustedProxies(limit, interval, nil)
+	return rl
+}
+
+func NewRateLimiterWithTrustedProxies(limit int, interval time.Duration, entries []string) (*RateLimiter, error) {
+	trusted, err := parseTrustedProxies(entries)
+	if err != nil {
+		return nil, err
+	}
 	rl := &RateLimiter{
 		requests: make(map[string]*window),
 		limit:    limit,
 		interval: interval,
+		trusted:  trusted,
 	}
 
 	// limpeza periódica pra não vazar memória com IPs antigos
 	go rl.cleanupLoop()
 
-	return rl
+	return rl, nil
+}
+
+func parseTrustedProxies(entries []string) ([]*net.IPNet, error) {
+	trusted := make([]*net.IPNet, 0, len(entries))
+	for _, entry := range entries {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		if ip := net.ParseIP(entry); ip != nil {
+			bits := 128
+			if ip.To4() != nil {
+				bits = 32
+			}
+			trusted = append(trusted, &net.IPNet{IP: ip, Mask: net.CIDRMask(bits, bits)})
+			continue
+		}
+		_, network, err := net.ParseCIDR(entry)
+		if err != nil {
+			return nil, fmt.Errorf("proxy confiável inválido %q: %w", entry, err)
+		}
+		trusted = append(trusted, network)
+	}
+	return trusted, nil
 }
 
 func (rl *RateLimiter) allow(ip string) bool {
@@ -114,7 +152,7 @@ func (rl *RateLimiter) Middleware(next http.Handler) http.Handler {
 			return
 		}
 
-		ip := clientIP(r)
+		ip := rl.clientIP(r)
 
 		if !rl.allow(ip) {
 			w.Header().Set("Retry-After", "60")
@@ -126,17 +164,34 @@ func (rl *RateLimiter) Middleware(next http.Handler) http.Handler {
 	})
 }
 
-// clientIP extrai o IP real do cliente. Se a VPS estiver atrás de um proxy
-// reverso (Caddy, nginx), confia em X-Forwarded-For; senão usa
-// RemoteAddr diretamente.
-func clientIP(r *http.Request) string {
-	if fwd := r.Header.Get("X-Forwarded-For"); fwd != "" {
-		return fwd
-	}
-
+// clientIP só percorre X-Forwarded-For quando o remetente imediato pertence
+// à lista explícita de proxies confiáveis.
+func (rl *RateLimiter) clientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		host = r.RemoteAddr
 	}
-	return host
+	peer := net.ParseIP(strings.TrimSpace(host))
+	if peer == nil {
+		return host
+	}
+
+	forwarded := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
+	for index := len(forwarded) - 1; index >= 0 && rl.isTrusted(peer); index-- {
+		next := net.ParseIP(strings.TrimSpace(forwarded[index]))
+		if next == nil {
+			break
+		}
+		peer = next
+	}
+	return peer.String()
+}
+
+func (rl *RateLimiter) isTrusted(ip net.IP) bool {
+	for _, network := range rl.trusted {
+		if network.Contains(ip) {
+			return true
+		}
+	}
+	return false
 }

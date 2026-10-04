@@ -115,3 +115,19 @@ func TestCORSAllowsConfiguredLocalOriginsOnly(t *testing.T) {
 		t.Fatalf("origem não configurada foi permitida: %q", got)
 	}
 }
+
+func TestProductionRequiresSecureAPIKeyAndExplicitCORS(t *testing.T) {
+	t.Setenv("APP_ENV", "production")
+	t.Setenv("CORS_ALLOW_ORIGIN", "*")
+	if err := validateProductionConfig(""); err == nil {
+		t.Fatal("produção deveria rejeitar API key ausente")
+	}
+	if err := validateProductionConfig("troque-por-sua-chave"); err == nil {
+		t.Fatal("produção deveria rejeitar a chave de exemplo")
+	}
+
+	t.Setenv("CORS_ALLOW_ORIGIN", "https://app.example.com")
+	if err := validateProductionConfig("uma-chave-segura-com-32-caracteres"); err != nil {
+		t.Fatalf("configuração segura foi rejeitada: %v", err)
+	}
+}

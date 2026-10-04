@@ -39,7 +39,13 @@ func main() {
 	orchConfig.JobTimeout = time.Duration(positiveIntEnv("JOB_TIMEOUT_SECONDS", int(orchConfig.JobTimeout/time.Second))) * time.Second
 	orch := orchestrator.NewWithConfig(orchConfig, crtSh, certspotter, usernameRecon, githubPeople, searxngPeople, wikidataPeople, xposedOrNot)
 	apiKey := getEnv("API_KEY", "")
-	rateLimit := NewRateLimiterFromEnv()
+	if err := validateProductionConfig(apiKey); err != nil {
+		log.Fatal(err)
+	}
+	rateLimit, err := NewRateLimiterFromEnv()
+	if err != nil {
+		log.Fatal(err)
+	}
 
 	mux := newMux(orch, rateLimit)
 
@@ -53,8 +59,18 @@ func main() {
 
 	protected := middleware.APIKeyAuth(apiKey, mux)
 
+	server := &http.Server{
+		Addr:              addr,
+		Handler:           withCORS(protected),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    1 << 20,
+	}
+
 	log.Printf("orquestrador OSINT rodando em %s (scraper service: %s)", addr, scraperBaseURL)
-	log.Fatal(http.ListenAndServe(addr, withCORS(protected)))
+	log.Fatal(server.ListenAndServe())
 }
 
 func newMux(orch *orchestrator.Orchestrator, rateLimit *middleware.RateLimiter) *http.ServeMux {
@@ -73,11 +89,28 @@ func newMux(orch *orchestrator.Orchestrator, rateLimit *middleware.RateLimiter) 
 
 // NewRateLimiterFromEnv lê RATE_LIMIT_REQUESTS e RATE_LIMIT_WINDOW_SECONDS
 // do ambiente, com defaults de 10 novas investigações por minuto e por IP.
-func NewRateLimiterFromEnv() *middleware.RateLimiter {
+func NewRateLimiterFromEnv() (*middleware.RateLimiter, error) {
 	limit := positiveIntEnv("RATE_LIMIT_REQUESTS", 10)
 	windowSeconds := positiveIntEnv("RATE_LIMIT_WINDOW_SECONDS", 60)
+	trustedProxies := strings.Split(os.Getenv("TRUSTED_PROXY_CIDRS"), ",")
 
-	return middleware.NewRateLimiter(limit, time.Duration(windowSeconds)*time.Second)
+	return middleware.NewRateLimiterWithTrustedProxies(limit, time.Duration(windowSeconds)*time.Second, trustedProxies)
+}
+
+func validateProductionConfig(apiKey string) error {
+	if !strings.EqualFold(strings.TrimSpace(os.Getenv("APP_ENV")), "production") {
+		return nil
+	}
+	if len(apiKey) < 16 || apiKey == "troque-por-sua-chave" {
+		return fmt.Errorf("API_KEY deve ter pelo menos 16 caracteres em produção")
+	}
+	for _, origin := range strings.Split(os.Getenv("CORS_ALLOW_ORIGIN"), ",") {
+		switch strings.TrimSpace(origin) {
+		case "", "*", "null":
+			return fmt.Errorf("CORS_ALLOW_ORIGIN deve listar origens explícitas em produção")
+		}
+	}
+	return nil
 }
 
 func positiveIntEnv(name string, fallback int) int {

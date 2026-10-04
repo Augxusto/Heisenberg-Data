@@ -160,8 +160,10 @@ Copie `.env.example` para `.env` e ajuste os valores:
 
 ```env
 API_KEY=troque-por-uma-chave-longa-e-aleatoria
+APP_ENV=development
 GITHUB_TOKEN=
 CORS_ALLOW_ORIGIN=http://localhost:5500,http://127.0.0.1:5500,null
+TRUSTED_PROXY_CIDRS=
 RATE_LIMIT_REQUESTS=10
 RATE_LIMIT_WINDOW_SECONDS=60
 JOB_MAX_CONCURRENT=4
@@ -172,10 +174,12 @@ JOB_TIMEOUT_SECONDS=180
 | Variável | Obrigatória | Finalidade |
 | --- | --- | --- |
 | `API_KEY` | Em produção | Protege a API com o header `X-API-Key` |
+| `APP_ENV` | Não | Use `production` para impedir inicialização com API key fraca ou CORS aberto |
 | `GITHUB_TOKEN` | Não | Aumenta a cota da API oficial do GitHub |
 | `SEARXNG_URL` | Não no Docker | Endereço da instância SearXNG |
 | `SCRAPER_SERVICE_URL` | Não no Docker | Endereço interno do serviço Python |
 | `CORS_ALLOW_ORIGIN` | Em produção | Lista de origens permitidas, separadas por vírgula |
+| `TRUSTED_PROXY_CIDRS` | Não | IPs/CIDRs dos proxies autorizados a enviar `X-Forwarded-For`; vazio não confia em nenhum |
 | `RATE_LIMIT_REQUESTS` | Não | Número de novas investigações por janela e IP; padrão `10` |
 | `RATE_LIMIT_WINDOW_SECONDS` | Não | Duração da janela do rate limit; padrão `60` |
 | `JOB_MAX_CONCURRENT` | Não | Máximo de investigações executadas ao mesmo tempo; padrão `4` |
@@ -280,7 +284,7 @@ Os testes cobrem rate limiting, CORS, validação de contexto, geração de vari
 - Configure `API_KEY`, HTTPS e uma origem CORS específica antes de publicar.
 - Mantenha o serviço Python e o SearXNG fora da internet pública.
 - O scraper restringe destinos a uma allowlist, bloqueia IPs privados/reservados, revalida redirecionamentos e limita respostas a 2 MB. Revise essa política antes de adicionar novas fontes.
-- Confie em `X-Forwarded-For` somente quando a API estiver atrás de um proxy controlado.
+- Cadastre em `TRUSTED_PROXY_CIDRS` somente proxies reversos sob seu controle.
 - Adicione uma trilha de auditoria antes de uso multiusuário.
 - Revise os termos de cada fonte, `robots.txt` e a base legal aplicável.
 
@@ -289,7 +293,7 @@ Os testes cobrem rate limiting, CORS, validação de contexto, geração de vari
 - Jobs, caches e relatórios ficam apenas em memória e são perdidos no reinício.
 - A aplicação usa uma API key compartilhada; não há contas, papéis ou isolamento por usuário.
 - A fila não é persistente nem distribuída entre múltiplas instâncias.
-- O rate limit local usa janela fixa por IP e confia diretamente em `X-Forwarded-For`.
+- O rate limit local usa janela fixa por IP e não é compartilhado entre múltiplas instâncias.
 - A classificação de perfis depende do HTML público e pode ficar desatualizada quando uma plataforma muda.
 - Os modos avançados do scraper ainda não executam JavaScript nem resolvem desafios anti-bot.
 - O score de identidade ainda precisa ser calibrado com um conjunto de referência e métricas de falsos positivos.
