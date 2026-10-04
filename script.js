@@ -256,7 +256,9 @@ async function performSearch() {
         renderResults(job);
         const resultCount = job.target_type === "person"
             ? (job.candidates ? job.candidates.length : 0)
-            : (job.findings ? job.findings.length : 0);
+            : job.target_type === "email"
+                ? (job.breach_report ? job.breach_report.count : 0)
+                : (job.findings ? job.findings.length : 0);
         setStatus("Concluído — " + resultCount + " resultado(s)", false);
 
     } catch (err) {
@@ -365,6 +367,11 @@ function renderResults(job) {
 
     const usernameProfiles = getUsernameProfiles(job);
 
+    if (job.target_type === "email") {
+        renderEmailReport(job.breach_report);
+        return;
+    }
+
     if (job.target_type === "person") {
         renderPersonCandidates(job.candidates || [], true);
         if (!job.candidates || job.candidates.length === 0) {
@@ -413,6 +420,200 @@ function renderResults(job) {
             resultsContainer.scrollTop = previousScrollTop;
         }
     );
+}
+
+
+function renderEmailReport(report) {
+
+    const safeReport = report || {
+        status: "error",
+        count: 0,
+        message: "A fonte de vazamentos não retornou um relatório."
+    };
+    const tabs = document.createElement("div");
+    tabs.className = "result-tabs";
+    tabs.setAttribute("role", "tablist");
+    tabs.setAttribute("aria-label", "Seções do resultado do email");
+
+    const summaryPanel = document.createElement("section");
+    summaryPanel.className = "result-tab-panel";
+    summaryPanel.id = "email-summary-panel";
+    summaryPanel.setAttribute("role", "tabpanel");
+
+    const breachesPanel = document.createElement("section");
+    breachesPanel.className = "result-tab-panel";
+    breachesPanel.id = "email-breaches-panel";
+    breachesPanel.setAttribute("role", "tabpanel");
+    breachesPanel.hidden = true;
+
+    const summaryTab = createResultTab("Resumo", summaryPanel, true);
+    const breachesLabel = safeReport.status === "found"
+        ? "Vazamentos (" + safeReport.count + ")"
+        : "Vazamentos";
+    const breachesTab = createResultTab(breachesLabel, breachesPanel, false);
+    const tabItems = [
+        { button: summaryTab, panel: summaryPanel },
+        { button: breachesTab, panel: breachesPanel }
+    ];
+
+    tabItems.forEach(function (item) {
+        item.button.addEventListener("click", function () {
+            tabItems.forEach(function (candidate) {
+                const selected = candidate === item;
+                candidate.button.classList.toggle("active", selected);
+                candidate.button.setAttribute("aria-selected", String(selected));
+                candidate.button.tabIndex = selected ? 0 : -1;
+                candidate.panel.hidden = !selected;
+            });
+        });
+        tabs.appendChild(item.button);
+    });
+
+    renderEmailSummary(summaryPanel, safeReport);
+    renderBreachesPanel(breachesPanel, safeReport);
+    resultsContainer.appendChild(tabs);
+    resultsContainer.appendChild(summaryPanel);
+    resultsContainer.appendChild(breachesPanel);
+}
+
+
+function createResultTab(label, panel, selected) {
+
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "result-tab" + (selected ? " active" : "");
+    button.textContent = label;
+    button.setAttribute("role", "tab");
+    button.setAttribute("aria-controls", panel.id);
+    button.setAttribute("aria-selected", String(selected));
+    button.tabIndex = selected ? 0 : -1;
+    return button;
+}
+
+
+function renderEmailSummary(container, report) {
+
+    const statusContent = {
+        found: ["Exposição conhecida localizada", "warning"],
+        not_found: ["Nenhum registro localizado", "clear"],
+        not_configured: ["Consulta não configurada", "neutral"],
+        error: ["Consulta indisponível", "error"]
+    }[report.status] || ["Resultado desconhecido", "neutral"];
+
+    const card = document.createElement("div");
+    card.className = "result-card breach-summary " + statusContent[1];
+
+    const heading = document.createElement("div");
+    heading.className = "result-source";
+    heading.textContent = statusContent[0];
+    card.appendChild(heading);
+
+    const metrics = document.createElement("div");
+    metrics.className = "breach-metrics";
+    appendBreachMetric(metrics, "Ocorrências", String(report.count || 0));
+    appendBreachMetric(metrics, "Primeiro registro", formatBreachDate(report.first_breach_date));
+    appendBreachMetric(metrics, "Último registro", formatBreachDate(report.last_breach_date));
+    appendBreachMetric(metrics, "Fonte", report.source === "haveibeenpwned" ? "Have I Been Pwned" : (report.source || "Indisponível"));
+    card.appendChild(metrics);
+
+    const message = document.createElement("p");
+    message.className = "breach-message";
+    message.textContent = report.message || "A consulta foi concluída.";
+    card.appendChild(message);
+
+    const disclaimer = document.createElement("div");
+    disclaimer.className = "breach-disclaimer";
+    disclaimer.textContent = "Este resultado indica exposição histórica conhecida. Não avalia a reputação do titular nem confirma que uma senha atual esteja comprometida.";
+    card.appendChild(disclaimer);
+    container.appendChild(card);
+}
+
+
+function appendBreachMetric(container, label, value) {
+
+    const metric = document.createElement("div");
+    metric.className = "breach-metric";
+    const name = document.createElement("span");
+    name.textContent = label;
+    const content = document.createElement("strong");
+    content.textContent = value || "Não informado";
+    metric.appendChild(name);
+    metric.appendChild(content);
+    container.appendChild(metric);
+}
+
+
+function renderBreachesPanel(container, report) {
+
+    if (report.status !== "found" || !Array.isArray(report.breaches) || report.breaches.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "results-empty breach-empty";
+        empty.textContent = report.message || "Nenhuma ocorrência disponível para exibição.";
+        container.appendChild(empty);
+        return;
+    }
+
+    report.breaches.forEach(function (breach) {
+        const card = document.createElement("article");
+        card.className = "result-card breach-card";
+
+        const heading = document.createElement("div");
+        heading.className = "result-source";
+        heading.textContent = breach.title || breach.name || "Incidente sem nome";
+        if (breach.verified) {
+            const badge = document.createElement("span");
+            badge.className = "breach-badge verified";
+            badge.textContent = "Verificado";
+            heading.appendChild(badge);
+        }
+        card.appendChild(heading);
+
+        const detail = document.createElement("div");
+        detail.className = "breach-detail";
+        detail.textContent = [
+            breach.domain || "Domínio não informado",
+            "Incidente: " + formatBreachDate(breach.breach_date),
+            "Adicionado: " + formatBreachDate(breach.added_date)
+        ].join(" · ");
+        card.appendChild(detail);
+
+        if (breach.sensitive) {
+            const sensitive = document.createElement("div");
+            sensitive.className = "breach-sensitive";
+            sensitive.textContent = "Incidente classificado como sensível; detalhes adicionais foram ocultados.";
+            card.appendChild(sensitive);
+        } else if (Array.isArray(breach.data_classes) && breach.data_classes.length > 0) {
+            const classes = document.createElement("div");
+            classes.className = "breach-data-classes";
+            breach.data_classes.forEach(function (dataClass) {
+                const chip = document.createElement("span");
+                chip.textContent = dataClass;
+                classes.appendChild(chip);
+            });
+            card.appendChild(classes);
+        }
+
+        const password = document.createElement("div");
+        password.className = "result-meta breach-password";
+        password.textContent = breach.passwords_exposed
+            ? "O incidente inclui dados classificados como senha; isso não confirma o estado da senha atual."
+            : "A fonte não classificou senhas entre os dados expostos deste incidente.";
+        card.appendChild(password);
+        container.appendChild(card);
+    });
+}
+
+
+function formatBreachDate(value) {
+
+    if (!value) {
+        return "Não informado";
+    }
+    const normalized = /^\d{4}-\d{2}-\d{2}$/.test(value) ? value + "T00:00:00" : value;
+    const date = new Date(normalized);
+    return Number.isNaN(date.getTime())
+        ? value
+        : new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium" }).format(date);
 }
 
 
