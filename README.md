@@ -68,10 +68,11 @@ O score é heurístico e serve para ordenar candidatos. Não é uma confirmaçã
 - Valida sintaticamente o endereço antes de iniciar o collector.
 - Preserva o endereço original e gera representações separadas para exibição, transporte e comparação.
 - Para Gmail e Googlemail, ignora pontos e `+tag` somente na chave de comparação, sem alterar o valor original.
-- Consulta registros MX pelo resolvedor DNS do Go, reconhece `null MX` e diferencia ausência de MX de falha temporária na consulta.
+- Consulta registros MX pelo resolvedor DNS do Go, reconhece `null MX` e usa o fallback padrão A/AAAA quando não existe MX explícito.
+- Diferencia domínio inexistente, declaração explícita de `null MX` e falha temporária na resolução DNS.
 - Classifica o domínio por lista local como provedor gratuito, descartável ou corporativo/próprio.
 - Sugere pivô de username para provedores gratuitos/descartáveis e pivô de domínio para endereços corporativos.
-- Executa no máximo um nível de pivô: `UsernameCollector` para username candidato ou crt.sh/CertSpotter para domínio corporativo com MX válido.
+- Executa no máximo um nível de pivô: `UsernameCollector` para username candidato ou crt.sh/CertSpotter para domínio corporativo apto a receber email por MX ou fallback A/AAAA.
 - Mantém hipóteses de username com confiança baixa e apresenta subdomínios separadamente, sem tratá-los como confirmação de identidade.
 - Exibe a análise técnica em uma aba própria e não realiza sondagem SMTP.
 - Consulta perfis públicos do Gravatar pelo hash SHA-256 oficial e mostra nome, bio, localização, empresa e contas verificadas quando disponíveis.
@@ -132,7 +133,7 @@ O XposedOrNot recebe o email completo na URL. Use essa consulta somente para ema
 | SearXNG próprio | Busca web por nome e contexto | Não, rede interna | `/search?format=json` |
 | crt.sh | Certificate Transparency | Não | `/?q=%.dominio&output=json` |
 | CertSpotter API v1 | Certificate Transparency | Não no uso básico | `/v1/issuances` |
-| DNS público pelo resolvedor do sistema | Validação dos servidores MX do domínio do email | Não | Registros `MX` |
+| DNS público pelo resolvedor do sistema | Validação do recebimento de email pelo domínio | Não | Registros `MX` com fallback `A`/`AAAA` |
 | XposedOrNot API v1 | Exposição conhecida de emails e catálogo de incidentes | Não no uso pessoal de baixo volume | `/v1/check-email/{email}` e `/v1/breaches` |
 | Sites públicos de perfil | Verificação de usernames | Conforme cada plataforma | URLs públicas dos perfis |
 
@@ -357,7 +358,6 @@ Os testes cobrem rate limiting, CORS, validação de contexto, geração de vari
 ### Email
 
 - Ampliar e atualizar periodicamente as listas de descartáveis, aliases, relays e contas funcionais.
-- Adicionar fallback A/AAAA para domínios sem MX explícito.
 - Adicionar busca web autorizada e políticas de orçamento para novos pivôs.
 - Criar pivôs controlados de local-part para username e de domínio corporativo para CT, com profundidade e orçamento.
 

@@ -131,7 +131,7 @@ func (r *pdfRenderer) specializedAnalysis() {
 		r.section("Análise do email")
 		r.keyValue("Normalizado", analysis.Normalized)
 		r.keyValue("Domínio", analysis.Domain+" ("+analysis.DomainType+")")
-		r.keyValue("Recebe email", yesNo(analysis.ReceivesEmail)+" - MX: "+analysis.MXStatus)
+		r.keyValue("Recebe email", yesNo(analysis.ReceivesEmail)+" - DNS: "+analysis.MXStatus)
 		r.keyValue("Pivô sugerido", analysis.SuggestedPivot)
 	}
 	if breach := r.document.BreachReport; breach != nil {

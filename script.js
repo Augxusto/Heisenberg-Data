@@ -911,9 +911,13 @@ function renderEmailDomainAnalysis(container, analysis) {
     heading.className = "result-source";
     heading.textContent = analysis.mx_status === "error"
         ? "Não foi possível concluir a consulta MX"
-        : analysis.receives_email
-            ? "Domínio preparado para receber email"
-            : "Nenhum servidor MX válido foi localizado";
+        : analysis.mx_status === "address_fallback"
+            ? "Domínio recebe email por fallback A/AAAA"
+            : analysis.mx_status === "null_mx"
+                ? "O domínio declara que não recebe email"
+                : analysis.receives_email
+                    ? "Domínio preparado para receber email"
+                    : "Nenhum servidor MX válido foi localizado";
     card.appendChild(heading);
 
     const metrics = document.createElement("div");
@@ -935,12 +939,14 @@ function renderEmailDomainAnalysis(container, analysis) {
     mx.className = "result-meta";
     mx.textContent = Array.isArray(analysis.mx_hosts) && analysis.mx_hosts.length > 0
         ? "Servidores MX: " + analysis.mx_hosts.join(", ")
-        : "Servidores MX: nenhum localizado";
+        : Array.isArray(analysis.fallback_addresses) && analysis.fallback_addresses.length > 0
+            ? "Fallback A/AAAA: " + analysis.fallback_addresses.join(", ")
+            : "Servidores MX: nenhum localizado";
     card.appendChild(mx);
 
     const warning = document.createElement("div");
     warning.className = "breach-disclaimer";
-    warning.textContent = "A existência de MX indica apenas que o domínio recebe email. O sistema não faz sondagem SMTP nem tenta confirmar a caixa postal.";
+    warning.textContent = "MX ou fallback A/AAAA indicam somente que o domínio pode receber email. O sistema não faz sondagem SMTP nem tenta confirmar a caixa postal.";
     card.appendChild(warning);
     container.appendChild(card);
 }

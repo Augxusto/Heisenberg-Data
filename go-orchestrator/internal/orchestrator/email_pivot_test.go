@@ -65,6 +65,17 @@ func TestEmailPivotStopsWhenMXIsMissing(t *testing.T) {
 	}
 }
 
+func TestEmailPivotAcceptsAddressFallback(t *testing.T) {
+	analysis := models.EmailAnalysis{
+		Domain: "example.com", DomainType: emailDomainCorporate, MXStatus: "address_fallback",
+		ReceivesEmail: true, SuggestedPivot: "domain",
+	}
+	targets := buildEmailPivotTargets(analysis)
+	if len(targets) != 1 || targets[0].Type != models.TargetDomain || targets[0].Value != "example.com" {
+		t.Fatalf("pivô por fallback A/AAAA = %+v", targets)
+	}
+}
+
 func waitForCompletedJob(t *testing.T, orchestrator *Orchestrator, id string) *models.Job {
 	t.Helper()
 	deadline := time.Now().Add(time.Second)

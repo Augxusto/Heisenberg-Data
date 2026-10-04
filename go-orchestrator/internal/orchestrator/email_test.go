@@ -9,12 +9,18 @@ import (
 )
 
 type fakeMXResolver struct {
-	records []*net.MX
-	err     error
+	records    []*net.MX
+	err        error
+	addresses  []net.IPAddr
+	addressErr error
 }
 
 func (r fakeMXResolver) LookupMX(context.Context, string) ([]*net.MX, error) {
 	return r.records, r.err
+}
+
+func (r fakeMXResolver) LookupIPAddr(context.Context, string) ([]net.IPAddr, error) {
+	return r.addresses, r.addressErr
 }
 
 func TestNormalizeEmailPreservesOriginalAndCanonicalizesGmailComparison(t *testing.T) {
@@ -62,21 +68,48 @@ func TestAnalyzeEmailChecksAndSortsMXRecords(t *testing.T) {
 	}
 }
 
-func TestAnalyzeEmailTreatsMissingOrNullMXAsNotReceiving(t *testing.T) {
-	for _, resolver := range []fakeMXResolver{
-		{err: &net.DNSError{Err: "no such host", IsNotFound: true}},
-		{records: []*net.MX{{Host: ".", Pref: 0}}},
-	} {
-		analysis, err := AnalyzeEmail(context.Background(), "person@example.com", resolver)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if analysis.ReceivesEmail {
-			t.Fatalf("domínio sem MX foi marcado como receptor: %+v", analysis)
-		}
-		if analysis.MXStatus != "not_found" {
-			t.Fatalf("status MX = %q", analysis.MXStatus)
-		}
+func TestAnalyzeEmailTreatsMissingMXAndAddressAsNotReceiving(t *testing.T) {
+	analysis, err := AnalyzeEmail(context.Background(), "person@example.com", fakeMXResolver{
+		err:        &net.DNSError{Err: "no such host", IsNotFound: true},
+		addressErr: &net.DNSError{Err: "no such host", IsNotFound: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if analysis.ReceivesEmail || analysis.MXStatus != "not_found" {
+		t.Fatalf("domínio inexistente foi marcado como receptor: %+v", analysis)
+	}
+}
+
+func TestAnalyzeEmailUsesAddressFallbackWhenMXIsMissing(t *testing.T) {
+	analysis, err := AnalyzeEmail(context.Background(), "person@example.com", fakeMXResolver{
+		err: &net.DNSError{Err: "no such host", IsNotFound: true},
+		addresses: []net.IPAddr{
+			{IP: net.ParseIP("203.0.113.20")},
+			{IP: net.ParseIP("2001:db8::20")},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !analysis.ReceivesEmail || analysis.MXStatus != "address_fallback" {
+		t.Fatalf("fallback A/AAAA não reconhecido: %+v", analysis)
+	}
+	if !reflect.DeepEqual(analysis.FallbackAddresses, []string{"2001:db8::20", "203.0.113.20"}) {
+		t.Fatalf("endereços = %+v", analysis.FallbackAddresses)
+	}
+}
+
+func TestAnalyzeEmailDoesNotUseAddressFallbackForNullMX(t *testing.T) {
+	analysis, err := AnalyzeEmail(context.Background(), "person@example.com", fakeMXResolver{
+		records:   []*net.MX{{Host: ".", Pref: 0}},
+		addresses: []net.IPAddr{{IP: net.ParseIP("203.0.113.20")}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if analysis.ReceivesEmail || analysis.MXStatus != "null_mx" || len(analysis.FallbackAddresses) != 0 {
+		t.Fatalf("null MX deveria impedir fallback: %+v", analysis)
 	}
 }
 

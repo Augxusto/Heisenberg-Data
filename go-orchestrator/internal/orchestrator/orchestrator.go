@@ -237,7 +237,7 @@ func isAllowedEmailPivotCollector(targetType models.TargetType, name string) boo
 }
 
 func buildEmailPivotTargets(analysis models.EmailAnalysis) []models.Target {
-	if analysis.MXStatus != "found" {
+	if !analysis.ReceivesEmail && analysis.MXStatus != "found" && analysis.MXStatus != "address_fallback" {
 		return nil
 	}
 	switch analysis.SuggestedPivot {

@@ -277,6 +277,7 @@ func cloneEmailAnalysis(value *models.EmailAnalysis) *models.EmailAnalysis {
 	}
 	copy := *value
 	copy.MXHosts = append([]string(nil), value.MXHosts...)
+	copy.FallbackAddresses = append([]string(nil), value.FallbackAddresses...)
 	return &copy
 }
 

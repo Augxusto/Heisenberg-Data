@@ -135,6 +135,7 @@ type EmailAnalysis struct {
 	MXStatus          string    `json:"mx_status"`
 	ReceivesEmail     bool      `json:"receives_email"`
 	MXHosts           []string  `json:"mx_hosts,omitempty"`
+	FallbackAddresses []string  `json:"fallback_addresses,omitempty"`
 	UsernameCandidate string    `json:"username_candidate,omitempty"`
 	SuggestedPivot    string    `json:"suggested_pivot"`
 	CheckedAt         time.Time `json:"checked_at"`

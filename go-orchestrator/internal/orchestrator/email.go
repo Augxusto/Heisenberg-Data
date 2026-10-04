@@ -32,12 +32,13 @@ var disposableEmailDomains = map[string]struct{}{
 	"trashmail.com": {}, "yopmail.com": {}, "sharklasers.com": {}, "dispostable.com": {},
 }
 
-type mxResolver interface {
+type mailResolver interface {
 	LookupMX(context.Context, string) ([]*net.MX, error)
+	LookupIPAddr(context.Context, string) ([]net.IPAddr, error)
 }
 
 type EmailAnalysisCollector struct {
-	resolver mxResolver
+	resolver mailResolver
 }
 
 func NewEmailAnalysisCollector() *EmailAnalysisCollector {
@@ -61,18 +62,24 @@ func (c *EmailAnalysisCollector) Collect(ctx context.Context, target models.Targ
 	return result
 }
 
-func AnalyzeEmail(ctx context.Context, value string, resolver mxResolver) (models.EmailAnalysis, error) {
+func AnalyzeEmail(ctx context.Context, value string, resolver mailResolver) (models.EmailAnalysis, error) {
 	analysis, err := normalizeEmail(value)
 	if err != nil {
 		return models.EmailAnalysis{}, err
 	}
 
 	mxRecords, err := resolver.LookupMX(ctx, analysis.Domain)
+	shouldTryAddressFallback := false
 	if err == nil {
 		seen := make(map[string]struct{})
 		for _, record := range mxRecords {
 			host := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(record.Host)), ".")
-			if host == "" || host == "." {
+			if strings.TrimSpace(record.Host) == "." {
+				analysis.MXStatus = "null_mx"
+				analysis.CheckedAt = time.Now()
+				return analysis, nil
+			}
+			if host == "" {
 				continue
 			}
 			if _, exists := seen[host]; exists {
@@ -82,17 +89,46 @@ func AnalyzeEmail(ctx context.Context, value string, resolver mxResolver) (model
 			analysis.MXHosts = append(analysis.MXHosts, host)
 		}
 		sort.Strings(analysis.MXHosts)
+		shouldTryAddressFallback = len(analysis.MXHosts) == 0
 	} else {
 		var dnsError *net.DNSError
 		if errors.As(err, &dnsError) && dnsError.IsNotFound {
-			analysis.MXStatus = "not_found"
+			shouldTryAddressFallback = true
 		} else {
 			analysis.MXStatus = "error"
 		}
 	}
-	analysis.ReceivesEmail = len(analysis.MXHosts) > 0
-	if analysis.ReceivesEmail {
+	if shouldTryAddressFallback {
+		addresses, lookupErr := resolver.LookupIPAddr(ctx, analysis.Domain)
+		if lookupErr == nil {
+			seen := make(map[string]struct{})
+			for _, address := range addresses {
+				value := address.IP.String()
+				if value == "<nil>" || value == "" {
+					continue
+				}
+				if _, exists := seen[value]; exists {
+					continue
+				}
+				seen[value] = struct{}{}
+				analysis.FallbackAddresses = append(analysis.FallbackAddresses, value)
+			}
+			sort.Strings(analysis.FallbackAddresses)
+			if len(analysis.FallbackAddresses) > 0 {
+				analysis.MXStatus = "address_fallback"
+			}
+		} else {
+			var dnsError *net.DNSError
+			if !errors.As(lookupErr, &dnsError) || !dnsError.IsNotFound {
+				analysis.MXStatus = "error"
+			}
+		}
+	}
+	analysis.ReceivesEmail = len(analysis.MXHosts) > 0 || len(analysis.FallbackAddresses) > 0
+	if len(analysis.MXHosts) > 0 {
 		analysis.MXStatus = "found"
+	} else if len(analysis.FallbackAddresses) > 0 {
+		analysis.MXStatus = "address_fallback"
 	} else if analysis.MXStatus == "" {
 		analysis.MXStatus = "not_found"
 	}
