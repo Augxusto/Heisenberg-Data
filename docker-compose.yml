@@ -7,8 +7,8 @@ services:
 
   scraper-service:
     build: ./python-service
-    ports:
-      - "8000:8000"
+    environment:
+      SCRAPER_ALLOWED_HOSTS: "linkedin.com,instagram.com,tiktok.com,x.com,facebook.com,threads.net,youtube.com,snapchat.com,quora.com"
     restart: unless-stopped
 
   orchestrator:

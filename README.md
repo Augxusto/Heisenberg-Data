@@ -190,7 +190,7 @@ Serviços:
 
 - Orquestrador: `http://localhost:8080`
 - Saúde do orquestrador: `http://localhost:8080/health`
-- Scraper: `http://localhost:8000`, exposto apenas para desenvolvimento
+- Scraper: porta `8000` somente na rede interna do Docker
 - SearXNG: somente na rede interna do Docker
 
 O frontend é estático. Durante o desenvolvimento, sirva a raiz do projeto por HTTP e abra o endereço correspondente no navegador. Se `API_KEY` estiver configurada, a interface pedirá a chave na primeira requisição e a manterá somente no `sessionStorage` daquela aba.
@@ -272,7 +272,7 @@ Os testes cobrem rate limiting, CORS, validação de contexto, geração de vari
 - Não armazene credenciais, conteúdo vazado ou dados excessivos.
 - Configure `API_KEY`, HTTPS e uma origem CORS específica antes de publicar.
 - Mantenha o serviço Python e o SearXNG fora da internet pública.
-- O scraper aceita URLs e pode virar vetor de SSRF se for exposto sem uma política de destinos.
+- O scraper restringe destinos a uma allowlist, bloqueia IPs privados/reservados, revalida redirecionamentos e limita respostas a 2 MB. Revise essa política antes de adicionar novas fontes.
 - Confie em `X-Forwarded-For` somente quando a API estiver atrás de um proxy controlado.
 - Adicione TTL aos relatórios e trilha de auditoria antes de uso multiusuário.
 - Revise os termos de cada fonte, `robots.txt` e a base legal aplicável.

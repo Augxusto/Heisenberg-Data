@@ -1,44 +1,48 @@
-"""
-Microserviço HTTP para o pipeline de OSINT.
+"""Serviço HTTP restrito para buscar páginas usadas pelos collectors."""
 
-Responsabilidade única: receber uma URL + modo de fetch, buscar o conteúdo
-com headers de navegador e devolver
-HTML/texto bruto em JSON. Toda a lógica de orquestração, dedup e correlação
-fica no lado Go — esse serviço não decide nada, só busca e devolve dados.
-"""
+from __future__ import annotations
 
+import os
+from dataclasses import dataclass
 from enum import Enum
 from typing import Optional
+from urllib.parse import urljoin
 
 import httpx
 from bs4 import BeautifulSoup
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-app = FastAPI(title="osint-scraper", version="0.1.0")
+from security import ResponseTooLarge, UnsafeTarget, read_limited, validate_public_target
+
+
+MAX_RESPONSE_BYTES = 2_000_000
+MAX_REDIRECTS = 5
+REDIRECT_STATUSES = {301, 302, 303, 307, 308}
+
+
+def _configured_hosts() -> frozenset[str]:
+    raw = os.getenv("SCRAPER_ALLOWED_HOSTS", "")
+    return frozenset(host.strip().lower().lstrip(".") for host in raw.split(",") if host.strip())
+
+
+ALLOWED_HOSTS = _configured_hosts()
+app = FastAPI(title="osint-scraper", version="0.2.0")
 
 
 class FetchMode(str, Enum):
-    """
-    Qual fetcher usar. Escolha isso no lado Go, por fonte:
-    - fast: sites sem proteção, resposta rápida (HTTP puro)
-    - stealthy: sites com Cloudflare/anti-bot básico
-    - dynamic: sites que dependem de JS pra renderizar conteúdo (browser completo)
-    """
+    """Os modos avançados ainda usam HTTP puro e são mantidos por compatibilidade."""
+
     FAST = "fast"
     STEALTHY = "stealthy"
     DYNAMIC = "dynamic"
 
 
 class ScrapeRequest(BaseModel):
-    url: str
+    url: str = Field(min_length=8, max_length=2048)
     mode: FetchMode = FetchMode.FAST
-    css_selector: Optional[str] = Field(
-        default=None,
-        description="Se informado, retorna só os elementos que baterem com esse seletor CSS, "
-                    "em vez do HTML inteiro.",
-    )
-    timeout_seconds: int = 30
+    css_selector: Optional[str] = Field(default=None, max_length=500)
+    timeout_seconds: int = Field(default=30, ge=1, le=45)
 
 
 class ScrapeResponse(BaseModel):
@@ -50,38 +54,41 @@ class ScrapeResponse(BaseModel):
     error: Optional[str] = None
 
 
+@dataclass(frozen=True)
+class FetchResult:
+    url: str
+    status_code: int
+    text: str
+
+
 @app.get("/health")
 async def health():
-    return {"status": "ok"}
+    return {"status": "ok", "allowed_hosts": len(ALLOWED_HOSTS)}
 
 
 @app.post("/scrape", response_model=ScrapeResponse)
 def scrape(req: ScrapeRequest):
     try:
         response = _fetch(req)
+    except UnsafeTarget as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ResponseTooLarge as exc:
+        raise HTTPException(status_code=413, detail=str(exc)) from exc
     except Exception as exc:
-        # Não derruba o serviço por causa de um alvo problemático -- devolve
-        # erro estruturado pro orquestrador Go decidir o que fazer (retry,
-        # marcar fonte como indisponível, etc.)
-        raise HTTPException(status_code=502, detail=f"fetch failed: {exc}")
+        raise HTTPException(status_code=502, detail="fetch failed") from exc
 
-    result = ScrapeResponse(
-        url=req.url,
-        status=response.status_code,
-        mode=req.mode,
-    )
-
+    result = ScrapeResponse(url=response.url, status=response.status_code, mode=req.mode)
     if req.css_selector:
         document = BeautifulSoup(response.text, "html.parser")
         result.matched_elements = [str(element) for element in document.select(req.css_selector)[:100]]
     else:
-        result.html = response.text[:2_000_000]
-
+        result.html = response.text
     return result
 
 
-def _fetch(req: ScrapeRequest):
-    """Busca por HTTP; os modos são mantidos por compatibilidade da API."""
+def _fetch(req: ScrapeRequest) -> FetchResult:
+    """Busca uma URL pública autorizada e revalida cada redirecionamento."""
+
     headers = {
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -91,5 +98,25 @@ def _fetch(req: ScrapeRequest):
         "Accept": "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
         "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.7",
     }
-    with httpx.Client(follow_redirects=True, timeout=req.timeout_seconds, headers=headers) as client:
-        return client.get(req.url)
+    current_url = req.url
+    with httpx.Client(follow_redirects=False, timeout=req.timeout_seconds, headers=headers) as client:
+        for redirect_count in range(MAX_REDIRECTS + 1):
+            validate_public_target(current_url, ALLOWED_HOSTS)
+            with client.stream("GET", current_url) as response:
+                if response.status_code in REDIRECT_STATUSES:
+                    location = response.headers.get("location")
+                    if not location:
+                        return FetchResult(str(response.url), response.status_code, "")
+                    if redirect_count == MAX_REDIRECTS:
+                        raise UnsafeTarget("limite de redirecionamentos excedido")
+                    current_url = urljoin(str(response.url), location)
+                    continue
+
+                content = read_limited(response.iter_bytes(), MAX_RESPONSE_BYTES)
+                encoding = response.encoding or "utf-8"
+                return FetchResult(
+                    url=str(response.url),
+                    status_code=response.status_code,
+                    text=content.decode(encoding, errors="replace"),
+                )
+    raise UnsafeTarget("redirecionamento inválido")
