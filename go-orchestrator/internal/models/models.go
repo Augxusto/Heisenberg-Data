@@ -147,6 +147,7 @@ type PublicAccount struct {
 
 type EmailProfile struct {
 	Source      string          `json:"source"`
+	Kind        string          `json:"kind,omitempty"`
 	DisplayName string          `json:"display_name,omitempty"`
 	Username    string          `json:"username,omitempty"`
 	ProfileURL  string          `json:"profile_url"`

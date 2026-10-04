@@ -523,7 +523,8 @@ function renderEmailProfiles(container, profiles) {
         card.className = "result-card";
         const heading = document.createElement("div");
         heading.className = "result-source";
-        heading.textContent = profile.display_name || profile.username || "Perfil público";
+        heading.textContent = (profile.kind === "commit" ? "Commit público · " : "") +
+            (profile.display_name || profile.username || "Perfil público");
         card.appendChild(heading);
 
         const link = document.createElement("a");
