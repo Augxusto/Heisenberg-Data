@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 
 <link
-    href="https://fonts.googleapis.com/css2?family=Allura&family=Montserrat:wght@400;700;900&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Allura&family=IBM+Plex+Mono:wght@400;500;600&family=Montserrat:wght@400;700;900&display=swap"
     rel="stylesheet"
 >
 
@@ -63,11 +63,11 @@
         <div class="search-heading">
             <div>
                 <label class="search-label" for="searchInput">
-                    Consulta de Dados Públicos
+                    Consulta
                 </label>
-                <p class="search-description">Cruze fontes abertas e revise cada evidência antes de concluir.</p>
+                <p class="search-description">fontes públicas / revisão manual</p>
             </div>
-            <span class="system-status"><i></i> Fontes ativas</span>
+            <span class="system-status"><i></i> fontes operacionais</span>
         </div>
 
         <div class="input-wrapper">
@@ -78,7 +78,7 @@
                 class="search-input"
                 autocomplete="off"
                 spellcheck="false"
-                placeholder="Nome, CPF, CNPJ, @usuario, email ou URL"
+                placeholder="alvo: nome, documento, @usuário, email ou domínio"
             >
 
             <!-- Tipo detectado -->
@@ -86,6 +86,14 @@
                 class="input-hint"
                 id="inputHint"
             ></span>
+
+            <button
+                class="search-button"
+                id="searchBtn"
+                type="button"
+            >
+                Consultar
+            </button>
 
         </div>
 
@@ -101,40 +109,47 @@
         </div>
 
         <div class="person-context cpf-consent" id="cpfConsent" hidden>
-            <div class="context-heading">Consulta de CPF</div>
-            <div class="context-note">A validação local confere apenas os dígitos. A situação cadastral deve ser verificada no serviço oficial da Receita.</div>
+            <div class="context-heading">Validação local de CPF</div>
+            <div class="context-note">Confere somente formato e dígitos verificadores. Não pesquisa nome, titularidade ou situação cadastral.</div>
             <label class="consent-label">
                 <input type="checkbox" id="cpfAuthorized">
-                <span>Confirmo que tenho autorização para consultar este CPF. O número não será enviado automaticamente e aparecerá mascarado no relatório.</span>
+                <span>Confirmo que tenho autorização para validar este CPF. O número completo será descartado após a validação.</span>
             </label>
         </div>
 
         <div class="search-actions">
-            <button
-                class="search-button"
-                id="searchBtn"
-                type="button"
-            >
-                Consultar
-            </button>
-
             <button
                 class="search-button search-button-secondary"
                 id="cpfOfficialBtn"
                 type="button"
                 hidden
             >
-                Verificar na Receita ↗
+                Abrir Receita ↗
             </button>
         </div>
 
         <div class="status-line" id="statusLine"></div>
 
-        <div class="case-container" id="caseContainer"></div>
-
-        <div class="results-container" id="resultsContainer"></div>
-
     </div>
+
+    <section class="investigation-overlay" id="investigationPanel" aria-hidden="true" aria-label="Resultado da consulta">
+        <div class="investigation-dialog" role="dialog" aria-modal="true" aria-labelledby="investigationTitle">
+            <header class="investigation-dialog-header">
+                <div>
+                    <span class="investigation-kicker" id="investigationKicker">investigação</span>
+                    <h2 id="investigationTitle">resultado da consulta</h2>
+                </div>
+                <div class="investigation-header-actions">
+                    <button class="investigation-case-shortcut" id="panelCaseButton" type="button" hidden>+ caso local</button>
+                    <button class="investigation-close" id="closeInvestigation" type="button" aria-label="Fechar resultados">fechar ×</button>
+                </div>
+            </header>
+
+            <div class="investigation-dialog-status status-line" id="panelStatus" aria-live="polite"></div>
+            <div class="results-container" id="resultsContainer"></div>
+            <div class="case-container" id="caseContainer"></div>
+        </div>
+    </section>
 
 </div>
 

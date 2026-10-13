@@ -254,6 +254,10 @@
         }
 
         normalized.investigations.forEach(function (investigation) {
+            if (investigation.target_type === "cpf") {
+                return;
+            }
+
             const targetId = graphNode(
                 nodes,
                 "target:" + investigation.id,
@@ -305,11 +309,6 @@
                     connect(profileId, companyId, "declara vínculo", "observed");
                 }
             });
-
-            if (investigation.cpf && investigation.cpf.valid) {
-                const statusId = graphNode(nodes, "status:cpf-valid", "Dígitos verificadores válidos", "status", "Validação local");
-                connect(targetId, statusId, "validação", "verified");
-            }
 
             if (investigation.cnpj && investigation.cnpj.status === "found") {
                 const companyLabel = investigation.cnpj.trade_name || investigation.cnpj.legal_name || "Empresa localizada";

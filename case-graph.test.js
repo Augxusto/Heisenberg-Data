@@ -13,6 +13,19 @@ test("CPF completo nunca entra no snapshot", function () {
     assert.equal(JSON.stringify(snapshot).includes("529.982.247-25"), false);
 });
 
+test("CPF não participa do grafo de vínculos", function () {
+    let caseFile = cases.createCase("Importado");
+    caseFile = cases.addInvestigation(caseFile, cases.snapshotInvestigation({
+        id: "job-cpf-graph",
+        target_type: "cpf",
+        target: "529.982.247-25",
+        cpf_report: { valid: true, masked_cpf: "***.***.***-25" }
+    }));
+    const graph = cases.buildGraph(caseFile);
+    assert.equal(graph.nodes.length, 0);
+    assert.equal(graph.edges.length, 0);
+});
+
 test("adicionar a mesma investigação atualiza em vez de duplicar", function () {
     let caseFile = cases.createCase("Teste");
     const first = { id: "job-1", target_type: "domain", target: "example.com" };

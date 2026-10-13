@@ -16,7 +16,7 @@ Heisenberg Data é uma plataforma pessoal de OSINT para consultar fontes públic
 | Domínio ou URL | Certificate Transparency via crt.sh e CertSpotter | Hosts e subdomínios normalizados e deduplicados |
 | Nome completo | GitHub, Wikidata e busca web pela instância própria do SearXNG | Candidatos, evidências, score explicável e contradições |
 | Email | Consulta de exposição conhecida no XposedOrNot | Aba independente de vazamentos com nomes, datas e classes de dados quando disponíveis |
-| CPF | Validação matemática estritamente local e consentida | Resultado mascarado, sem consulta externa ou enriquecimento |
+| CPF | Utilitário de validação matemática estritamente local e consentida | Resultado mascarado, sem consulta externa, caso local, vínculos ou enriquecimento |
 | CNPJ | Validação local numérica/alfanumérica e consulta na BrasilAPI | Cadastro empresarial público e pivô controlado para domínio institucional |
 
 ## Funcionalidades implementadas
@@ -101,6 +101,7 @@ O XposedOrNot recebe o email completo na URL. Use essa consulta somente para ema
 - Rejeita sequências repetidas, caracteres indevidos e dígitos verificadores incorretos.
 - Mantém o número completo apenas como valor transitório durante o job e o remove antes de marcar a investigação como concluída.
 - Exibe e exporta somente a forma `***.***.***-DV`.
+- Trata a validação como utilitário local, fora dos casos e do grafo de vínculos.
 - Não consulta situação cadastral, não identifica titulares e não oferece geração, enumeração ou enriquecimento por CPF.
 
 ### Validação de CNPJ

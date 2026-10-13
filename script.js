@@ -2,6 +2,12 @@ const searchInput = document.getElementById("searchInput");
 const searchBtn = document.getElementById("searchBtn");
 const inputHint = document.getElementById("inputHint");
 const statusLine = document.getElementById("statusLine");
+const panelStatus = document.getElementById("panelStatus");
+const investigationPanel = document.getElementById("investigationPanel");
+const investigationKicker = document.getElementById("investigationKicker");
+const investigationTitle = document.getElementById("investigationTitle");
+const closeInvestigation = document.getElementById("closeInvestigation");
+const panelCaseButton = document.getElementById("panelCaseButton");
 const caseContainer = document.getElementById("caseContainer");
 const resultsContainer = document.getElementById("resultsContainer");
 const personContext = document.getElementById("personContext");
@@ -78,7 +84,7 @@ function detectInputType(value) {
     ) {
         return {
             type: "cpf",
-            label: "CPF",
+            label: "CPF · validação local",
             valid: isValidCPF(input)
         };
     }
@@ -248,7 +254,7 @@ searchInput.addEventListener("input", function () {
     personContext.hidden = detected.type !== "name";
     cpfConsent.hidden = detected.type !== "cpf";
     cpfOfficialBtn.hidden = detected.type !== "cpf" || !detected.valid;
-    searchBtn.textContent = detected.type === "cpf" ? "Validar CPF" : "Consultar";
+    searchBtn.textContent = detected.type === "cpf" ? "Validar localmente" : "Consultar";
 
 
     inputHint.textContent = detected.label;
@@ -305,11 +311,16 @@ async function performSearch() {
     }
 
     resultsContainer.innerHTML = "";
-    document.body.classList.add("has-results");
+    openInvestigationPanel(detected.type);
     lastProgressSignature = "";
     candidateRenderLimit = RESULTS_BATCH_SIZE;
     findingRenderLimit = RESULTS_BATCH_SIZE;
-    setStatus("Iniciando investigação...", false);
+    setStatus(
+        detected.type === "cpf"
+            ? "Validando formato e dígitos · nenhuma consulta externa"
+            : "Iniciando investigação...",
+        false
+    );
     setSearching(true, detected.label);
 
     try {
@@ -327,7 +338,12 @@ async function performSearch() {
                 : job.target_type === "cpf"
                     ? (job.cpf_report && job.cpf_report.valid ? 1 : 0)
                 : (job.findings ? job.findings.length : 0);
-        setStatus("Concluído — " + resultCount + " resultado(s)", false);
+        setStatus(
+            job.target_type === "cpf"
+                ? "Validação local concluída · nenhuma consulta externa"
+                : "Concluído — " + resultCount + " resultado(s)",
+            false
+        );
 
     } catch (err) {
 
@@ -437,8 +453,17 @@ async function pollJobUntilDone(jobId) {
 
 function renderResults(job) {
 
+    openInvestigationPanel(job.target_type);
     resultsContainer.classList.remove("is-live");
     resultsContainer.innerHTML = "";
+
+    if (job.target_type === "cpf") {
+        caseContainer.innerHTML = "";
+        panelCaseButton.hidden = true;
+        renderCPFReport(job.cpf_report);
+        return;
+    }
+
 	appendReportExport(job);
 	renderCaseWorkspace(job);
 	appendPivotSummary(job.pivots);
@@ -452,11 +477,6 @@ function renderResults(job) {
 
     if (job.target_type === "cnpj") {
         renderCNPJReport(job.cnpj_report, job.findings || []);
-        return;
-    }
-
-    if (job.target_type === "cpf") {
-        renderCPFReport(job.cpf_report);
         return;
     }
 
@@ -524,7 +544,7 @@ function renderCaseWorkspace(job) {
     title.setAttribute("for", "caseTitle");
     title.textContent = "Caso local";
     const count = document.createElement("span");
-    count.textContent = currentCase.investigations.length + " investigação(ões)";
+    count.textContent = currentCase.investigations.length + (currentCase.investigations.length === 1 ? " alvo" : " alvos");
     heading.appendChild(title);
     heading.appendChild(count);
 
@@ -542,6 +562,10 @@ function renderCaseWorkspace(job) {
 
     const actions = document.createElement("div");
     actions.className = "case-actions";
+    const investigationActions = document.createElement("div");
+    investigationActions.className = "case-action-group case-action-group-main";
+    const fileActions = document.createElement("div");
+    fileActions.className = "case-action-group case-action-group-files";
     const alreadyAdded = !!job && currentCase.investigations.some(function (item) { return item.id === job.id; });
     const addButton = createCaseButton(alreadyAdded ? "Atualizar no caso" : "Adicionar ao caso", function () {
         if (!job) {
@@ -559,8 +583,13 @@ function renderCaseWorkspace(job) {
             !caseSessionAvailable
         );
     });
-    addButton.classList.add("case-action-primary");
+    addButton.classList.add("case-action-primary", "case-action-accent");
     addButton.disabled = !job;
+    panelCaseButton.hidden = !job;
+    panelCaseButton.textContent = alreadyAdded ? "atualizar caso" : "+ caso local";
+    panelCaseButton.onclick = function () {
+        addButton.click();
+    };
 
     const graphButton = createCaseButton(caseGraphVisible ? "Ocultar vínculos" : "Ver vínculos", function () {
         caseGraphVisible = !caseGraphVisible;
@@ -576,10 +605,12 @@ function renderCaseWorkspace(job) {
         downloadCaseFile(currentCase);
         setStatus("Caso exportado. O arquivo pode conter dados pessoais; armazene-o com cuidado.", false);
     });
+    exportButton.classList.add("case-action-text");
 
     const importButton = createCaseButton("Importar", function () {
         importCaseFile(job);
     });
+    importButton.classList.add("case-action-text");
 
     const newButton = createCaseButton("Novo", function () {
         if (currentCase.investigations.length > 0 && !window.confirm("Descartar o caso local atual? Exporte-o antes se quiser conservar os dados.")) {
@@ -592,16 +623,21 @@ function renderCaseWorkspace(job) {
         renderCaseWorkspace(job);
         setStatus("O caso temporário foi limpo.", false);
     });
+    newButton.classList.add("case-action-text");
 
-    [addButton, graphButton, exportButton, importButton, newButton].forEach(function (button) {
-        actions.appendChild(button);
-    });
+    investigationActions.appendChild(addButton);
+    investigationActions.appendChild(graphButton);
+    fileActions.appendChild(exportButton);
+    fileActions.appendChild(importButton);
+    fileActions.appendChild(newButton);
+    actions.appendChild(investigationActions);
+    actions.appendChild(fileActions);
 
     const notice = document.createElement("p");
     notice.className = "case-workspace-notice";
     notice.textContent = caseSessionAvailable
-        ? "Salvo automaticamente nesta sessão do navegador. Ao encerrar a sessão, exporte o caso se quiser conservá-lo."
-        : "O navegador bloqueou o armazenamento temporário. Exporte o caso para não perder os dados.";
+        ? "sessão local · exporte para manter"
+        : "armazenamento indisponível · exporte agora";
 
     workspace.appendChild(heading);
     workspace.appendChild(titleInput);
@@ -1274,26 +1310,34 @@ function renderCPFReport(report) {
     card.className = "result-card breach-summary clear";
     const heading = document.createElement("div");
     heading.className = "result-source";
-    heading.textContent = "Validação matemática concluída";
+    heading.textContent = "Estrutura matemática válida";
     card.appendChild(heading);
 
     const metrics = document.createElement("div");
     metrics.className = "breach-metrics";
     appendBreachMetric(metrics, "CPF", report.masked_cpf);
     appendBreachMetric(metrics, "Dígitos verificadores", "Válidos");
-    appendBreachMetric(metrics, "Identidade do titular", "Não confirmada");
+    appendBreachMetric(metrics, "Consulta cadastral", "Não realizada");
     card.appendChild(metrics);
 
     const detail = document.createElement("p");
     detail.className = "breach-message";
-    detail.textContent = "O número tem formato e dígitos verificadores válidos. Nenhuma base externa foi consultada.";
+    detail.textContent = "O cálculo dos dígitos confere. Isso não informa se o documento está ativo, regular ou vinculado a uma pessoa.";
     card.appendChild(detail);
     resultsContainer.appendChild(card);
 
     const privacy = document.createElement("div");
     privacy.className = "breach-disclaimer";
-    privacy.textContent = "Isso não confirma que o CPF exista ou esteja regular. Para conferir a situação cadastral, use “Verificar na Receita” e conclua a consulta no site oficial.";
+    privacy.textContent = "Nenhuma base externa foi consultada. A situação cadastral só pode ser conferida no serviço oficial.";
     resultsContainer.appendChild(privacy);
+
+    const officialLink = document.createElement("a");
+    officialLink.className = "cpf-official-link";
+    officialLink.href = RECEITA_CPF_URL;
+    officialLink.target = "_blank";
+    officialLink.rel = "noopener noreferrer";
+    officialLink.textContent = "Consultar situação na Receita ↗";
+    resultsContainer.appendChild(officialLink);
 }
 
 
@@ -2144,11 +2188,11 @@ function setSearching(isSearching, label) {
     cpfOfficialBtn.disabled = isSearching;
 
     const idleLabel = detectInputType(searchInput.value).type === "cpf"
-        ? "Validar CPF"
+        ? "Validar localmente"
         : "Consultar";
 
     searchBtn.textContent = isSearching
-        ? "Consultando " + (label || "") + "..."
+        ? (detectInputType(searchInput.value).type === "cpf" ? "Validando..." : "Consultando " + (label || "") + "...")
         : idleLabel;
 }
 
@@ -2158,6 +2202,27 @@ function setStatus(text, isError) {
     statusLine.textContent = text;
     statusLine.classList.add("visible");
     statusLine.classList.toggle("error", !!isError);
+    panelStatus.textContent = text;
+    panelStatus.classList.add("visible");
+    panelStatus.classList.toggle("error", !!isError);
+}
+
+
+function openInvestigationPanel(targetType) {
+    const isCPFValidation = targetType === "cpf";
+    investigationPanel.classList.toggle("cpf-validation-mode", isCPFValidation);
+    investigationKicker.textContent = isCPFValidation ? "utilitário local" : "investigação";
+    investigationTitle.textContent = isCPFValidation ? "validação de CPF" : "resultado da consulta";
+    panelCaseButton.hidden = true;
+    document.body.classList.add("has-results");
+    investigationPanel.setAttribute("aria-hidden", "false");
+}
+
+
+function closeInvestigationPanel() {
+    document.body.classList.remove("has-results");
+    investigationPanel.setAttribute("aria-hidden", "true");
+    searchInput.focus();
 }
 
 
@@ -2209,6 +2274,21 @@ searchBtn.addEventListener(
 );
 
 
+closeInvestigation.addEventListener("click", closeInvestigationPanel);
+
+investigationPanel.addEventListener("click", function (event) {
+    if (event.target === investigationPanel) {
+        closeInvestigationPanel();
+    }
+});
+
+document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && document.body.classList.contains("has-results")) {
+        closeInvestigationPanel();
+    }
+});
+
+
 cpfOfficialBtn.addEventListener(
     "click",
     function () {
@@ -2242,6 +2322,3 @@ searchInput.addEventListener(
 
     }
 );
-
-
-renderCaseWorkspace(lastCompletedJob);
