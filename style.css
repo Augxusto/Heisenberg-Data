@@ -3672,3 +3672,58 @@ body.has-results .investigation-overlay {
     outline: 2px solid var(--ops-accent);
     outline-offset: 3px;
 }
+
+.case-dock {
+    position: fixed;
+    z-index: 80;
+    right: 1rem;
+    bottom: 1rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 38px;
+    padding: 0.5rem 0.55rem 0.5rem 0.75rem;
+    border: 1px solid #3b5963;
+    border-radius: 2px;
+    background: rgba(7, 18, 23, 0.92);
+    color: #aebdc2;
+    font: 600 0.66rem 'Montserrat', 'Segoe UI', Arial, sans-serif;
+    letter-spacing: 0.03em;
+    cursor: pointer;
+    backdrop-filter: blur(10px);
+}
+
+.case-dock[hidden] {
+    display: none;
+}
+
+.case-dock strong {
+    display: grid;
+    min-width: 1.35rem;
+    min-height: 1.35rem;
+    place-items: center;
+    border-left: 1px solid #344a53;
+    color: #8fe5ee;
+    font-size: 0.64rem;
+}
+
+.case-dock:hover {
+    border-color: var(--ops-accent);
+    color: #edf6f7;
+}
+
+.case-dock:focus-visible {
+    outline: 2px solid var(--ops-accent);
+    outline-offset: 3px;
+}
+
+body.has-results .case-dock {
+    visibility: hidden;
+}
+
+@media (max-width: 600px) {
+    .case-dock {
+        right: 0.75rem;
+        bottom: 0.75rem;
+    }
+}

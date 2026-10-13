@@ -8,6 +8,8 @@ const investigationKicker = document.getElementById("investigationKicker");
 const investigationTitle = document.getElementById("investigationTitle");
 const closeInvestigation = document.getElementById("closeInvestigation");
 const panelCaseButton = document.getElementById("panelCaseButton");
+const caseDockButton = document.getElementById("caseDockButton");
+const caseDockCount = document.getElementById("caseDockCount");
 const caseContainer = document.getElementById("caseContainer");
 const resultsContainer = document.getElementById("resultsContainer");
 const personContext = document.getElementById("personContext");
@@ -38,6 +40,7 @@ let caseSessionAvailable = saveTemporaryCase(currentCase);
 let caseGraphVisible = false;
 let caseGraphStateFilter = "all";
 let lastCompletedJob = null;
+let casePanelStandalone = false;
 
 
 function loadTemporaryCase() {
@@ -534,6 +537,7 @@ function renderResults(job) {
 function renderCaseWorkspace(job) {
 
     caseContainer.innerHTML = "";
+    updateCaseDock();
     const workspace = document.createElement("section");
     workspace.className = "case-workspace";
     workspace.setAttribute("aria-label", "Caso local");
@@ -651,6 +655,39 @@ function renderCaseWorkspace(job) {
     if (caseGraphVisible && currentCase.investigations.length > 0) {
         renderCaseGraph(currentCase);
     }
+}
+
+
+function updateCaseDock() {
+    const graphTargetCount = currentCase.investigations.filter(function (investigation) {
+        return investigation.target_type !== "cpf";
+    }).length;
+    caseDockCount.textContent = String(graphTargetCount);
+    caseDockButton.hidden = graphTargetCount === 0;
+    caseDockButton.setAttribute(
+        "aria-label",
+        "Abrir grafo de vínculos do caso local · " + graphTargetCount + (graphTargetCount === 1 ? " alvo" : " alvos")
+    );
+}
+
+
+function openCaseGraphPanel() {
+    if (caseDockButton.hidden) {
+        return;
+    }
+    casePanelStandalone = true;
+    caseGraphVisible = true;
+    resultsContainer.innerHTML = "";
+    investigationPanel.classList.remove("cpf-validation-mode");
+    investigationKicker.textContent = "caso local";
+    investigationTitle.textContent = "grafo de vínculos";
+    panelCaseButton.hidden = true;
+    panelStatus.textContent = caseDockCount.textContent + (caseDockCount.textContent === "1" ? " alvo no caso" : " alvos no caso");
+    panelStatus.classList.add("visible");
+    panelStatus.classList.remove("error");
+    renderCaseWorkspace(null);
+    document.body.classList.add("has-results");
+    investigationPanel.setAttribute("aria-hidden", "false");
 }
 
 
@@ -811,7 +848,7 @@ function renderCaseGraph(caseFile) {
     });
     filterSelect.addEventListener("change", function () {
         caseGraphStateFilter = filterSelect.value;
-        renderCaseWorkspace(lastCompletedJob);
+        renderCaseWorkspace(casePanelStandalone ? null : lastCompletedJob);
     });
     const saveGraphButton = document.createElement("button");
     saveGraphButton.type = "button";
@@ -2210,6 +2247,7 @@ function setStatus(text, isError) {
 
 function openInvestigationPanel(targetType) {
     const isCPFValidation = targetType === "cpf";
+    casePanelStandalone = false;
     investigationPanel.classList.toggle("cpf-validation-mode", isCPFValidation);
     investigationKicker.textContent = isCPFValidation ? "utilitário local" : "investigação";
     investigationTitle.textContent = isCPFValidation ? "validação de CPF" : "resultado da consulta";
@@ -2275,6 +2313,7 @@ searchBtn.addEventListener(
 
 
 closeInvestigation.addEventListener("click", closeInvestigationPanel);
+caseDockButton.addEventListener("click", openCaseGraphPanel);
 
 investigationPanel.addEventListener("click", function (event) {
     if (event.target === investigationPanel) {
@@ -2322,3 +2361,6 @@ searchInput.addEventListener(
 
     }
 );
+
+
+updateCaseDock();
