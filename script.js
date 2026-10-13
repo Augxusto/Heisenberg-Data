@@ -335,7 +335,7 @@ async function performSearch() {
         const resultCount = job.target_type === "person"
             ? (job.candidates ? job.candidates.length : 0)
             : job.target_type === "email"
-                ? (job.breach_report ? job.breach_report.count : 0) + getEmailProfiles(job).length
+                ? countEmailResults(job)
                 : job.target_type === "cnpj"
                     ? (job.cnpj_report && job.cnpj_report.status === "found" ? 1 : 0)
                 : job.target_type === "cpf"
@@ -344,7 +344,7 @@ async function performSearch() {
         setStatus(
             job.target_type === "cpf"
                 ? "Validação local concluída · nenhuma consulta externa"
-                : "Concluído — " + resultCount + " resultado(s)",
+                : "Concluído — " + resultCount + (resultCount === 1 ? " resultado" : " resultados"),
             false
         );
 
@@ -1641,6 +1641,7 @@ function renderEmailReport(report, analysis, profiles, findings) {
         tabs.appendChild(item.button);
     });
 
+    renderEmailOverview(summaryPanel, safeReport, analysis, publicProfiles.length, pivotCount);
     renderEmailSummary(summaryPanel, safeReport);
     renderEmailDomainAnalysis(domainPanel, analysis);
     renderEmailProfiles(profilesPanel, publicProfiles);
@@ -2293,6 +2294,51 @@ function setStatus(text, isError) {
     panelStatus.textContent = text;
     panelStatus.classList.add("visible");
     panelStatus.classList.toggle("error", !!isError);
+}
+
+
+function countEmailResults(job) {
+
+    const analysisCount = job.email_analysis ? 1 : 0;
+    const breachCount = job.breach_report ? Number(job.breach_report.count) || 0 : 0;
+    return analysisCount + breachCount + getEmailProfiles(job).length;
+}
+
+
+function renderEmailOverview(container, report, analysis, profileCount, pivotCount) {
+
+    const card = document.createElement("div");
+    card.className = "result-card breach-summary " + (analysis && analysis.receives_email ? "clear" : "warning");
+    const heading = document.createElement("div");
+    heading.className = "result-source";
+    heading.textContent = analysis && analysis.receives_email
+        ? "Domínio de email reconhecido"
+        : "Validação técnica incompleta";
+    card.appendChild(heading);
+
+    const domainLabels = {
+        corporate: "Corporativo ou próprio",
+        free_provider: "Provedor gratuito",
+        disposable: "Descartável",
+        privacy_relay: "Relay de privacidade"
+    };
+    const metrics = document.createElement("div");
+    metrics.className = "breach-metrics";
+    appendBreachMetric(metrics, "Domínio", analysis ? analysis.domain : "Não identificado");
+    appendBreachMetric(metrics, "Tipo", analysis ? (domainLabels[analysis.domain_type] || analysis.domain_type) : "Indisponível");
+    appendBreachMetric(metrics, "Recebe email", analysis && analysis.receives_email ? "Sim, segundo o DNS" : "Não confirmado");
+    appendBreachMetric(metrics, "Perfis públicos", String(profileCount));
+    appendBreachMetric(metrics, "Pivôs", String(pivotCount));
+    appendBreachMetric(metrics, "Vazamentos", report.status === "error" ? "Fonte indisponível" : String(report.count || 0));
+    card.appendChild(metrics);
+
+    const message = document.createElement("p");
+    message.className = "breach-message";
+    message.textContent = profileCount === 0 && (report.count || 0) === 0
+        ? "A análise do provedor foi concluída. A ausência de perfis ou exposições públicas não significa que o endereço seja inválido."
+        : "A análise técnica e as fontes públicas retornaram dados para este endereço.";
+    card.appendChild(message);
+    container.appendChild(card);
 }
 
 

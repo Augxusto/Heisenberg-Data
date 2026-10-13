@@ -81,7 +81,8 @@ Achados de perfil também registram correlações exatas de username entre plata
 - Executa os pivôs atuais em um nível: `UsernameCollector` para username candidato ou crt.sh/CertSpotter para domínio corporativo apto a receber email por MX ou fallback A/AAAA.
 - Insere alvos derivados em uma fila deduplicada, com profundidade e orçamento configuráveis por investigação.
 - Mantém hipóteses de username com confiança baixa e apresenta subdomínios separadamente, sem tratá-los como confirmação de identidade.
-- Exibe a análise técnica em uma aba própria e não realiza sondagem SMTP.
+- Exibe no resumo o domínio, o tipo de provedor e a capacidade de recebimento; mantém os detalhes técnicos em aba própria e não realiza sondagem SMTP.
+- Conta a análise técnica como resultado mesmo quando não há perfil público nem exposição conhecida, sem confundir ausência de evidência com endereço inválido.
 - Consulta perfis públicos do Gravatar pelo hash SHA-256 oficial e mostra nome, bio, localização, empresa e contas verificadas quando disponíveis.
 - Pesquisa no GitHub perfis cujo email público corresponde exatamente ao alvo e commits públicos com `author-email:`; commits sem conta vinculada permanecem evidência de menor confiança.
 - Consulta o índice exato e consentido do keys.openpgp.org e mostra nome e fingerprint sem armazenar a chave pública completa.
