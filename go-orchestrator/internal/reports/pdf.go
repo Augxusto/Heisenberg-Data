@@ -50,7 +50,7 @@ func (r *pdfRenderer) configureHeaderAndFooter() {
 		r.pdf.CellFormat(145, 8, r.t(r.document.Title), "", 0, "L", false, 0, "")
 		r.pdf.SetFillColor(32, 56, 79)
 		r.pdf.SetFont("Helvetica", "B", 8)
-		r.pdf.CellFormat(30, 8, r.t(strings.ToUpper(string(r.document.View))), "", 1, "C", true, 0, "")
+		r.pdf.CellFormat(30, 8, r.t(pdfViewLabel(r.document.View)), "", 1, "C", true, 0, "")
 		r.pdf.SetXY(pageMargin, 38)
 	})
 	r.pdf.SetFooterFunc(func() {
@@ -67,6 +67,14 @@ func (r *pdfRenderer) configureHeaderAndFooter() {
 }
 
 func (r *pdfRenderer) render() {
+	if r.document.View != ViewTechnical {
+		r.renderVisual()
+		return
+	}
+	r.renderTechnical()
+}
+
+func (r *pdfRenderer) renderTechnical() {
 	r.lead()
 	r.metrics()
 	r.section("Escopo e cautelas")
@@ -83,6 +91,203 @@ func (r *pdfRenderer) render() {
 	}
 	r.timeline()
 	r.sources()
+}
+
+func (r *pdfRenderer) renderVisual() {
+	r.visualLead()
+	r.visualConclusion()
+	r.metrics()
+	r.visualSpecializedAnalysis()
+	r.visualFindings()
+	r.visualCandidates()
+	r.keep(35)
+	r.section("Como interpretar")
+	for index, warning := range r.document.Warnings {
+		if index >= 3 {
+			break
+		}
+		r.notice(warning)
+	}
+	r.visualSources()
+}
+
+func (r *pdfRenderer) visualLead() {
+	r.pdf.SetTextColor(25, 39, 55)
+	r.pdf.SetFont("Helvetica", "B", 14)
+	r.pdf.CellFormat(0, 8, r.t("Visão geral"), "", 1, "L", false, 0, "")
+	r.pdf.SetTextColor(72, 88, 103)
+	r.pdf.SetFont("Helvetica", "", 9)
+	r.pdf.MultiCell(0, 5, r.t("Este documento resume os resultados em linguagem simples. Ele não substitui a análise técnica nem confirma automaticamente uma identidade."), "", "L", false)
+	r.pdf.Ln(3)
+	r.keyValue("Consultado", r.document.Investigation.Target)
+	r.keyValue("Tipo de busca", friendlyTargetType(string(r.document.Investigation.TargetType)))
+	r.keyValue("Concluído em", formatTime(r.document.Investigation.UpdatedAt))
+}
+
+func (r *pdfRenderer) visualConclusion() {
+	title := "Nenhum achado confirmado"
+	detail := "As fontes consultadas não produziram sinais suficientes para destacar neste resumo."
+	fillR, fillG, fillB := 238, 243, 247
+	textR, textG, textB := 55, 70, 82
+
+	if r.document.CPFReport != nil && r.document.CPFReport.Valid {
+		title = "CPF com dígitos verificadores válidos"
+		detail = "A validação foi apenas matemática. A existência, a situação cadastral e a identidade do titular não foram confirmadas."
+		fillR, fillG, fillB = 232, 246, 239
+		textR, textG, textB = 26, 100, 72
+	} else if r.document.CNPJReport != nil && r.document.CNPJReport.Status == "found" {
+		title = "Cadastro empresarial localizado"
+		detail = "Foram encontrados dados cadastrais públicos da empresa. Confira a data e a fonte antes de tomar decisões."
+		fillR, fillG, fillB = 232, 246, 239
+		textR, textG, textB = 26, 100, 72
+	} else if r.document.BreachReport != nil && r.document.BreachReport.Count > 0 {
+		title = "Exposição histórica encontrada"
+		detail = "O email aparece em registros públicos de incidentes passados. Isso não significa que a conta esteja comprometida atualmente."
+		fillR, fillG, fillB = 255, 244, 224
+		textR, textG, textB = 132, 82, 20
+	} else if r.document.Summary.FindingCount > 0 {
+		title = "Sinais públicos encontrados"
+		detail = "Os itens abaixo são possíveis relações encontradas em fontes públicas e precisam de revisão humana."
+		fillR, fillG, fillB = 232, 246, 239
+		textR, textG, textB = 26, 100, 72
+	}
+
+	r.keep(29)
+	r.pdf.Ln(3)
+	x, y := pageMargin, r.pdf.GetY()
+	r.pdf.SetFillColor(fillR, fillG, fillB)
+	r.pdf.SetDrawColor(fillR-10, fillG-10, fillB-10)
+	r.pdf.Rect(x, y, 178, 25, "DF")
+	r.pdf.SetXY(x+5, y+4)
+	r.pdf.SetTextColor(textR, textG, textB)
+	r.pdf.SetFont("Helvetica", "B", 11)
+	r.pdf.CellFormat(168, 6, r.t(title), "", 1, "L", false, 0, "")
+	r.pdf.SetX(x + 5)
+	r.pdf.SetFont("Helvetica", "", 8)
+	r.pdf.MultiCell(168, 4, r.t(detail), "", "L", false)
+	r.pdf.SetY(y + 28)
+}
+
+func (r *pdfRenderer) visualSpecializedAnalysis() {
+	if cpf := r.document.CPFReport; cpf != nil {
+		r.section("O que foi verificado")
+		r.keyValue("CPF exibido", cpf.MaskedCPF)
+		r.keyValue("Verificação", "Formato e dígitos verificadores")
+		r.keyValue("Consulta em base externa", "Não realizada")
+	}
+	if company := r.document.CNPJReport; company != nil {
+		r.section("Empresa")
+		r.keyValue("Nome", firstNonEmpty(company.TradeName, company.LegalName))
+		r.keyValue("CNPJ", company.FormattedCNPJ)
+		r.keyValue("Situação cadastral", company.RegistrationStatus)
+		r.keyValue("Atividade principal", company.PrimaryActivity.Description)
+		r.keyValue("Site ou domínio", company.InstitutionalDomain)
+	}
+	if analysis := r.document.EmailAnalysis; analysis != nil {
+		r.section("Email")
+		r.keyValue("Endereço analisado", analysis.Normalized)
+		r.keyValue("Domínio", analysis.Domain)
+		r.keyValue("Pode receber mensagens", yesNo(analysis.ReceivesEmail))
+	}
+	if breach := r.document.BreachReport; breach != nil {
+		r.keyValue("Incidentes públicos conhecidos", fmt.Sprintf("%d", breach.Count))
+		for index, item := range breach.Breaches {
+			if index >= 5 {
+				break
+			}
+			r.bullet(firstNonEmpty(item.Title, item.Name) + " - " + item.BreachDate)
+		}
+	}
+}
+
+func (r *pdfRenderer) visualFindings() {
+	r.section("Principais resultados")
+	if len(r.document.Findings) == 0 {
+		r.empty("Nenhum resultado adicional foi encontrado.")
+		return
+	}
+	for _, finding := range r.document.Findings {
+		r.keep(17)
+		r.pdf.SetTextColor(28, 42, 56)
+		r.pdf.SetFont("Helvetica", "B", 9)
+		r.pdf.MultiCell(0, 5, r.t(finding.Value), "", "L", false)
+		r.pdf.SetTextColor(77, 91, 104)
+		r.pdf.SetFont("Helvetica", "", 8)
+		line := friendlyFindingType(finding.Type) + " - confiança " + finding.ConfidenceLabel
+		r.pdf.MultiCell(0, 4, r.t(line), "", "L", false)
+		if finding.ConfidenceWarning != "" {
+			r.inlineWarning(finding.ConfidenceWarning)
+		}
+		r.pdf.Ln(2)
+	}
+}
+
+func (r *pdfRenderer) visualCandidates() {
+	if len(r.document.Candidates) == 0 {
+		return
+	}
+	r.section("Possíveis correspondências")
+	for _, candidate := range r.document.Candidates {
+		r.keyValue(candidate.DisplayName, fmt.Sprintf("%.0f%% de confiança", candidate.Score*100))
+		if len(candidate.Contradictions) > 0 {
+			r.inlineWarning("Há informações contraditórias; revise antes de concluir.")
+		}
+	}
+}
+
+func (r *pdfRenderer) visualSources() {
+	r.section("Origem das informações")
+	if len(r.document.Sources) == 0 {
+		r.empty("Nenhum link público foi registrado.")
+		return
+	}
+	r.pdf.SetTextColor(72, 88, 103)
+	r.pdf.SetFont("Helvetica", "", 8)
+	r.pdf.MultiCell(0, 5, r.t(fmt.Sprintf("Foram registradas %d fontes públicas. As principais são:", len(r.document.Sources))), "", "L", false)
+	for index, source := range r.document.Sources {
+		if index >= 6 {
+			break
+		}
+		r.bullet(source.Name)
+	}
+}
+
+func friendlyTargetType(value string) string {
+	labels := map[string]string{
+		"cpf": "CPF", "cnpj": "CNPJ", "email": "Email", "person": "Pessoa",
+		"username": "Nome de usuário", "identifier": "Identificador", "domain": "Domínio ou site",
+	}
+	if label := labels[value]; label != "" {
+		return label
+	}
+	return value
+}
+
+func friendlyFindingType(value string) string {
+	labels := map[string]string{
+		"profile_url": "Perfil público", "username": "Nome de usuário", "username_candidate": "Possível nome de usuário",
+		"subdomain": "Endereço relacionado ao domínio", "email": "Email", "breach": "Exposição histórica",
+	}
+	if label := labels[value]; label != "" {
+		return label
+	}
+	return "Informação pública"
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if strings.TrimSpace(value) != "" {
+			return value
+		}
+	}
+	return "não informado"
+}
+
+func pdfViewLabel(view View) string {
+	if view == ViewTechnical {
+		return "TÉCNICO"
+	}
+	return "VISUAL"
 }
 
 func (r *pdfRenderer) pivots() {

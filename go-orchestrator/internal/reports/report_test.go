@@ -65,8 +65,17 @@ func TestBuildSummaryLimitsFindingsAndOmitsTechnicalDetails(t *testing.T) {
 	}
 	job.Raw = []models.ModuleResult{{Source: "source", Error: "failed"}}
 	document := Build(job, ViewSummary, time.Now())
-	if len(document.Findings) != 10 || document.Modules != nil || document.Summary.FindingCount != 15 || document.Summary.ErrorCount != 1 {
+	if len(document.Findings) != 8 || document.Modules != nil || document.Summary.FindingCount != 15 || document.Summary.ErrorCount != 1 {
 		t.Fatalf("resumo inesperado: %+v", document)
+	}
+}
+
+func TestParseViewAcceptsVisualAndKeepsSummaryAsAlias(t *testing.T) {
+	for _, value := range []string{"", "summary", "visual"} {
+		view, err := ParseView(value)
+		if err != nil || view != ViewVisual {
+			t.Fatalf("view %q = %q, %v", value, view, err)
+		}
 	}
 }
 

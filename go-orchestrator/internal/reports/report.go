@@ -14,17 +14,18 @@ type View string
 
 const (
 	ViewSummary   View = "summary"
+	ViewVisual    View = "visual"
 	ViewTechnical View = "technical"
 )
 
 func ParseView(value string) (View, error) {
 	switch View(strings.ToLower(strings.TrimSpace(value))) {
-	case "", ViewSummary:
-		return ViewSummary, nil
+	case "", ViewSummary, ViewVisual:
+		return ViewVisual, nil
 	case ViewTechnical:
 		return ViewTechnical, nil
 	default:
-		return "", fmt.Errorf("view deve ser summary ou technical")
+		return "", fmt.Errorf("view deve ser visual ou technical")
 	}
 }
 
@@ -102,10 +103,14 @@ type Source struct {
 }
 
 func Build(job *models.Job, view View, generatedAt time.Time) Document {
+	title := "Resumo visual da investigação"
+	if view == ViewTechnical {
+		title = "Relatório técnico da investigação"
+	}
 	document := Document{
 		SchemaVersion: "1.0",
 		View:          view,
-		Title:         "Relatório de investigação",
+		Title:         title,
 		GeneratedAt:   generatedAt.UTC(),
 		Investigation: Investigation{
 			ID: job.ID, Target: job.Target, TargetType: job.TargetType, Status: job.Status,
@@ -121,13 +126,16 @@ func Build(job *models.Job, view View, generatedAt time.Time) Document {
 	}
 
 	document.Findings = reportFindings(job.Findings)
-	if view == ViewSummary && len(document.Findings) > 10 {
-		document.Findings = document.Findings[:10]
+	if view != ViewTechnical && len(document.Findings) > 8 {
+		document.Findings = document.Findings[:8]
 	}
 	if view == ViewTechnical {
 		document.Evidence = append([]models.Evidence(nil), job.Evidence...)
 		document.Candidates = append([]models.PersonCandidate(nil), job.Candidates...)
 		document.Modules = reportModules(job.Raw)
+	} else if len(job.Candidates) > 0 {
+		limit := min(3, len(job.Candidates))
+		document.Candidates = append([]models.PersonCandidate(nil), job.Candidates[:limit]...)
 	}
 	document.Timeline = reportTimeline(job, view)
 	document.Sources = reportSources(job)

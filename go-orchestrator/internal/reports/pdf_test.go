@@ -11,21 +11,28 @@ import (
 )
 
 func TestRenderPDFProducesValidDocument(t *testing.T) {
-	document := sampleDocument()
-	var output bytes.Buffer
-	if err := RenderPDF(document, &output); err != nil {
-		t.Fatal(err)
-	}
-	if output.Len() < 1_000 || !bytes.HasPrefix(output.Bytes(), []byte("%PDF-")) {
-		t.Fatalf("PDF inválido: %d bytes", output.Len())
-	}
-
-	if path := os.Getenv("REPORT_SAMPLE_PATH"); path != "" {
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	for _, view := range []View{ViewVisual, ViewTechnical} {
+		document := sampleDocument()
+		document.View = view
+		if view == ViewVisual {
+			document.Title = "Resumo visual da investigação"
+		}
+		var output bytes.Buffer
+		if err := RenderPDF(document, &output); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path, output.Bytes(), 0o644); err != nil {
-			t.Fatal(err)
+		if output.Len() < 1_000 || !bytes.HasPrefix(output.Bytes(), []byte("%PDF-")) {
+			t.Fatalf("PDF %s inválido: %d bytes", view, output.Len())
+		}
+
+		if directory := os.Getenv("REPORT_SAMPLE_DIR"); directory != "" {
+			if err := os.MkdirAll(directory, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(directory, "heisenberg-sample-"+string(view)+".pdf")
+			if err := os.WriteFile(path, output.Bytes(), 0o644); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 }
