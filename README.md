@@ -16,7 +16,7 @@ Heisenberg Data é uma plataforma pessoal de OSINT para consultar fontes públic
 | Domínio ou URL | Certificate Transparency via crt.sh e CertSpotter | Hosts e subdomínios normalizados e deduplicados |
 | Nome completo | GitHub, Wikidata e busca web pela instância própria do SearXNG | Candidatos, evidências, score explicável e contradições |
 | Email | Consulta de exposição conhecida no XposedOrNot | Aba independente de vazamentos com nomes, datas e classes de dados quando disponíveis |
-| CPF | Reconhecimento do formato na interface | Collector ainda não implementado |
+| CPF | Validação matemática estritamente local e consentida | Resultado mascarado, sem consulta externa ou enriquecimento |
 | CNPJ | Validação local numérica/alfanumérica e consulta na BrasilAPI | Cadastro empresarial público e pivô controlado para domínio institucional |
 
 ## Funcionalidades implementadas
@@ -63,6 +63,8 @@ Plataformas consultadas:
 
 O score é heurístico e serve para ordenar candidatos. Não é uma confirmação automática de identidade.
 
+Achados de perfil também registram correlações exatas de username entre plataformas. A relação informa as fontes independentes e o ajuste aplicado ao score, mas reutilização de username não é tratada como confirmação de identidade civil.
+
 ### Pesquisa de exposição de email
 
 - Valida sintaticamente o endereço antes de iniciar o collector.
@@ -91,6 +93,15 @@ O score é heurístico e serve para ordenar candidatos. Não é uma confirmaçã
 - Trata HTTP `404` como ausência de resultado e HTTP `429` como limite gratuito atingido.
 
 O XposedOrNot recebe o email completo na URL. Use essa consulta somente para emails próprios ou expressamente autorizados. Um resultado positivo indica exposição histórica conhecida; não representa má reputação e não confirma que a senha atual ainda esteja comprometida.
+
+### Validação de CPF
+
+- Exige confirmação explícita de autorização na interface e na API.
+- Valida formato e os dois dígitos verificadores inteiramente no backend, sem chamada de rede.
+- Rejeita sequências repetidas, caracteres indevidos e dígitos verificadores incorretos.
+- Mantém o número completo apenas como valor transitório durante o job e o remove antes de marcar a investigação como concluída.
+- Exibe e exporta somente a forma `***.***.***-DV`.
+- Não consulta situação cadastral, não identifica titulares e não oferece geração, enumeração ou enriquecimento por CPF.
 
 ### Validação de CNPJ
 
@@ -301,6 +312,10 @@ Tipos aceitos:
 ```
 
 ```json
+{"target":"529.982.247-25","target_type":"cpf","cpf_authorized":true}
+```
+
+```json
 {
   "target": "João Augusto da Silva",
   "target_type": "name",
@@ -340,7 +355,7 @@ docker compose config --quiet
 docker compose build orchestrator
 ```
 
-Os testes cobrem rate limiting, CORS, validação de contexto, geração de variantes, correlação de pessoas, classificação de usernames, CNPJ, relatórios JSON/PDF e collectors de domínio, GitHub, SearXNG, Wikidata e XposedOrNot.
+Os testes cobrem rate limiting, CORS, validação de contexto, geração de variantes, correlação explicável de achados e pessoas, classificação de usernames, CPF, CNPJ, ciclo completo da API, relatórios JSON/PDF e collectors de domínio, GitHub, SearXNG, Wikidata e XposedOrNot.
 
 ## Segurança, privacidade e uso responsável
 
@@ -365,7 +380,6 @@ Os testes cobrem rate limiting, CORS, validação de contexto, geração de vari
 - Os modos avançados do scraper ainda não executam JavaScript nem resolvem desafios anti-bot.
 - O score de identidade ainda precisa ser calibrado com um conjunto de referência e métricas de falsos positivos.
 - XposedOrNot envia o email completo e possui cotas gratuitas por IP.
-- CPF ainda não possui validação nem fluxo próprio no backend.
 
 ## Roadmap
 
@@ -382,11 +396,9 @@ Os testes cobrem rate limiting, CORS, validação de contexto, geração de vari
 
 ### CPF
 
-- Validação local de formato e dígitos verificadores, sem consultar a rede.
-- Fluxo separado e explicitamente autorizado para evitar enumeração ou enriquecimento indevido de pessoas.
-- Integração somente com provedores oficiais ou contratados que permitam a finalidade declarada.
-- Mascaramento por padrão, auditoria e retenção mínima.
-- O projeto não terá brute force, geração de CPFs nem descoberta automática de identidade a partir do número.
+- Adicionar trilha de auditoria quando houver autenticação individual, sem registrar o número completo.
+- Considerar integração somente com provedores oficiais ou contratados que permitam a finalidade declarada.
+- Manter como restrição permanente a ausência de brute force, geração de CPFs ou descoberta automática de identidade a partir do número.
 
 ### Pipeline e dados
 

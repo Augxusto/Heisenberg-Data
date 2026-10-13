@@ -140,6 +140,13 @@ func (r *pdfRenderer) metrics() {
 }
 
 func (r *pdfRenderer) specializedAnalysis() {
+	if cpf := r.document.CPFReport; cpf != nil {
+		r.section("Validação local de CPF")
+		r.keyValue("CPF", cpf.MaskedCPF)
+		r.keyValue("Dígitos verificadores", yesNo(cpf.Valid))
+		r.keyValue("Consulta externa", yesNo(cpf.NetworkUse))
+		r.inlineWarning("A validade matemática não confirma existência, situação cadastral ou identidade.")
+	}
 	if analysis := r.document.EmailAnalysis; analysis != nil {
 		r.section("Análise do email")
 		r.keyValue("Normalizado", analysis.Normalized)

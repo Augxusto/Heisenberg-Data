@@ -46,6 +46,7 @@ type Document struct {
 	EmailAnalysis *models.EmailAnalysis     `json:"email_analysis,omitempty"`
 	EmailProfiles []models.EmailProfile     `json:"email_profiles,omitempty"`
 	BreachReport  *models.EmailBreachReport `json:"breach_report,omitempty"`
+	CPFReport     *models.CPFReport         `json:"cpf_report,omitempty"`
 	CNPJReport    *models.CNPJReport        `json:"cnpj_report,omitempty"`
 }
 
@@ -69,14 +70,15 @@ type Summary struct {
 }
 
 type Finding struct {
-	Type              string               `json:"type"`
-	Value             string               `json:"value"`
-	Sources           []string             `json:"sources"`
-	Confidence        float64              `json:"confidence"`
-	State             models.EvidenceState `json:"state"`
-	ConfidenceLabel   string               `json:"confidence_label"`
-	ConfidenceWarning string               `json:"confidence_warning,omitempty"`
-	ObservedAt        time.Time            `json:"observed_at"`
+	Type              string                      `json:"type"`
+	Value             string                      `json:"value"`
+	Sources           []string                    `json:"sources"`
+	Confidence        float64                     `json:"confidence"`
+	State             models.EvidenceState        `json:"state"`
+	ConfidenceLabel   string                      `json:"confidence_label"`
+	ConfidenceWarning string                      `json:"confidence_warning,omitempty"`
+	Correlations      []models.FindingCorrelation `json:"correlations,omitempty"`
+	ObservedAt        time.Time                   `json:"observed_at"`
 }
 
 type Module struct {
@@ -112,6 +114,7 @@ func Build(job *models.Job, view View, generatedAt time.Time) Document {
 		EmailAnalysis: cloneEmailAnalysis(job.EmailAnalysis),
 		EmailProfiles: reportEmailProfiles(job.Raw),
 		BreachReport:  cloneBreachReport(job.BreachReport),
+		CPFReport:     cloneCPFReport(job.CPFReport),
 		CNPJReport:    cloneCNPJReport(job.CNPJReport),
 		Warnings:      reportWarnings(job),
 		Pivots:        job.Pivots,
@@ -145,10 +148,20 @@ func reportFindings(findings []models.Finding) []Finding {
 		reported = append(reported, Finding{
 			Type: finding.Type, Value: finding.Value, Sources: append([]string(nil), finding.Sources...),
 			Confidence: finding.Confidence, ConfidenceLabel: label,
-			State: finding.State, ConfidenceWarning: warning, ObservedAt: finding.FetchedAt,
+			State: finding.State, ConfidenceWarning: warning,
+			Correlations: cloneCorrelations(finding.Correlations), ObservedAt: finding.FetchedAt,
 		})
 	}
 	return reported
+}
+
+func cloneCorrelations(input []models.FindingCorrelation) []models.FindingCorrelation {
+	output := make([]models.FindingCorrelation, len(input))
+	for index, correlation := range input {
+		output[index] = correlation
+		output[index].RelatedValues = append([]string(nil), correlation.RelatedValues...)
+	}
+	return output
 }
 
 func explainConfidence(findingType string, confidence float64) (string, string) {
@@ -266,6 +279,9 @@ func reportWarnings(job *models.Job) []string {
 	if job.TargetType == models.TargetCNPJ {
 		warnings = append(warnings, "Dados cadastrais empresariais refletem a fonte e a data da consulta; confirme decisões em canal oficial.")
 	}
+	if job.TargetType == models.TargetCPF {
+		warnings = append(warnings, "A validação de CPF verifica somente formato e dígitos verificadores; não confirma existência, situação cadastral ou identidade.")
+	}
 	if job.Pivots.SkippedBudget > 0 {
 		warnings = append(warnings, fmt.Sprintf("%d pivô(s) foram ignorados porque o orçamento da investigação foi atingido.", job.Pivots.SkippedBudget))
 	}
@@ -314,6 +330,14 @@ func cloneCNPJReport(value *models.CNPJReport) *models.CNPJReport {
 	for field, provenance := range value.Provenance {
 		copy.Provenance[field] = provenance
 	}
+	return &copy
+}
+
+func cloneCPFReport(value *models.CPFReport) *models.CPFReport {
+	if value == nil {
+		return nil
+	}
+	copy := *value
 	return &copy
 }
 

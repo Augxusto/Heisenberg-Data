@@ -8,6 +8,8 @@ const personCity = document.getElementById("personCity");
 const personState = document.getElementById("personState");
 const personOrganization = document.getElementById("personOrganization");
 const personUsernames = document.getElementById("personUsernames");
+const cpfConsent = document.getElementById("cpfConsent");
+const cpfAuthorized = document.getElementById("cpfAuthorized");
 
 // Trocar pela URL real do orquestrador em produção (ou usar variável de
 // ambiente/config injetada no build, em vez de hardcode).
@@ -44,7 +46,7 @@ function detectInputType(value) {
         return {
             type: "cpf",
             label: "CPF",
-            valid: true
+            valid: isValidCPF(input)
         };
     }
 
@@ -130,6 +132,24 @@ function detectInputType(value) {
 }
 
 
+function isValidCPF(value) {
+
+    const digits = value.replace(/\D/g, "");
+    if (!/^\d{11}$/.test(digits) || /^(\d)\1{10}$/.test(digits)) {
+        return false;
+    }
+    const checkDigit = function (base, weight) {
+        const sum = base.split("").reduce(function (total, digit, index) {
+            return total + Number(digit) * (weight - index);
+        }, 0);
+        const remainder = (sum * 10) % 11;
+        return remainder === 10 ? 0 : remainder;
+    };
+    return checkDigit(digits.slice(0, 9), 10) === Number(digits[9]) &&
+        checkDigit(digits.slice(0, 10), 11) === Number(digits[10]);
+}
+
+
 function formatDocument(value) {
 
     const numbers = value.replace(/\D/g, "");
@@ -168,6 +188,7 @@ searchInput.addEventListener("input", function () {
 
         searchInput.style.borderColor = "transparent";
         personContext.hidden = true;
+        cpfConsent.hidden = true;
 
         return;
     }
@@ -190,6 +211,7 @@ searchInput.addEventListener("input", function () {
     const detected = detectInputType(value);
 
     personContext.hidden = detected.type !== "name";
+    cpfConsent.hidden = detected.type !== "cpf";
 
 
     inputHint.textContent = detected.label;
@@ -239,6 +261,12 @@ async function performSearch() {
         return;
     }
 
+    if (detected.type === "cpf" && !cpfAuthorized.checked) {
+        setStatus("Confirme a autorização para executar a validação local do CPF.", true);
+        cpfAuthorized.focus();
+        return;
+    }
+
     resultsContainer.innerHTML = "";
     document.body.classList.add("has-results");
     lastProgressSignature = "";
@@ -258,6 +286,8 @@ async function performSearch() {
                 ? (job.breach_report ? job.breach_report.count : 0) + getEmailProfiles(job).length
                 : job.target_type === "cnpj"
                     ? (job.cnpj_report && job.cnpj_report.status === "found" ? 1 : 0)
+                : job.target_type === "cpf"
+                    ? (job.cpf_report && job.cpf_report.valid ? 1 : 0)
                 : (job.findings ? job.findings.length : 0);
         setStatus("Concluído — " + resultCount + " resultado(s)", false);
 
@@ -294,6 +324,10 @@ async function startInvestigation(target, detected) {
                 .filter(Boolean)
                 .slice(0, 5)
         };
+    }
+
+    if (detected.type === "cpf") {
+        payload.cpf_authorized = cpfAuthorized.checked;
     }
 
     const resp = await apiFetch(API_BASE + "/investigate", {
@@ -379,6 +413,11 @@ function renderResults(job) {
 
     if (job.target_type === "cnpj") {
         renderCNPJReport(job.cnpj_report, job.findings || []);
+        return;
+    }
+
+    if (job.target_type === "cpf") {
+        renderCPFReport(job.cpf_report);
         return;
     }
 
@@ -599,6 +638,43 @@ async function downloadReport(jobId, format, view, button, message) {
         button.removeAttribute("aria-busy");
         button.textContent = originalLabel;
     }
+}
+
+
+function renderCPFReport(report) {
+
+    if (!report || !report.valid) {
+        const empty = document.createElement("div");
+        empty.className = "results-empty";
+        empty.textContent = "O CPF não pôde ser validado localmente.";
+        resultsContainer.appendChild(empty);
+        return;
+    }
+
+    const card = document.createElement("article");
+    card.className = "result-card breach-summary clear";
+    const heading = document.createElement("div");
+    heading.className = "result-source";
+    heading.textContent = "CPF com dígitos verificadores válidos";
+    card.appendChild(heading);
+
+    const metrics = document.createElement("div");
+    metrics.className = "breach-metrics";
+    appendBreachMetric(metrics, "CPF", report.masked_cpf);
+    appendBreachMetric(metrics, "Validação", "Local");
+    appendBreachMetric(metrics, "Consulta externa", report.network_use ? "Sim" : "Não");
+    card.appendChild(metrics);
+
+    const detail = document.createElement("p");
+    detail.className = "breach-message";
+    detail.textContent = report.message;
+    card.appendChild(detail);
+    resultsContainer.appendChild(card);
+
+    const privacy = document.createElement("div");
+    privacy.className = "breach-disclaimer";
+    privacy.textContent = "A validade matemática não confirma existência, situação cadastral nem identidade. O número completo não foi incluído no relatório.";
+    resultsContainer.appendChild(privacy);
 }
 
 
@@ -1214,6 +1290,17 @@ function appendFindingCard(finding) {
         card.appendChild(source);
         card.appendChild(value);
         card.appendChild(meta);
+
+        (finding.correlations || []).forEach(function (correlation) {
+            const explanation = document.createElement("div");
+            explanation.className = "result-meta";
+            const label = correlation.kind === "cross_platform_username"
+                ? "Username exato observado em plataformas diferentes"
+                : "Username derivado coincide com o perfil";
+            explanation.textContent = label + ": @" + correlation.signal +
+                " · " + correlation.independent_sources + " fonte(s) independente(s)";
+            card.appendChild(explanation);
+        });
 
         resultsContainer.appendChild(card);
 }

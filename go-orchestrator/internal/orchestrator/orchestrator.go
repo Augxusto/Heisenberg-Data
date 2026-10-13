@@ -6,6 +6,7 @@ package orchestrator
 import (
 	"context"
 	"log"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -40,6 +41,7 @@ type Orchestrator struct {
 	maxPivotDepth   int
 	maxPivotTargets int
 	cancels         map[string]context.CancelFunc
+	activeTargets   map[string]models.Target
 }
 
 type Config struct {
@@ -90,6 +92,7 @@ func NewWithConfig(config Config, collectors ...Collector) *Orchestrator {
 		maxPivotDepth:   config.MaxPivotDepth,
 		maxPivotTargets: config.MaxPivotTargets,
 		cancels:         make(map[string]context.CancelFunc),
+		activeTargets:   make(map[string]models.Target),
 	}
 }
 
@@ -112,6 +115,7 @@ func (o *Orchestrator) StartJob(target models.Target) *models.Job {
 	o.mu.Lock()
 	o.cleanupExpiredLocked(job.CreatedAt)
 	o.jobs[job.ID] = job
+	o.activeTargets[job.ID] = target
 	o.mu.Unlock()
 
 	go o.runQueuedJob(job.ID)
@@ -131,7 +135,7 @@ func (o *Orchestrator) GetJob(id string) (*models.Job, bool) {
 	// slices evita corrida com atualizações progressivas em background.
 	snapshot := *job
 	snapshot.Raw = append([]models.ModuleResult(nil), job.Raw...)
-	snapshot.Findings = append([]models.Finding(nil), job.Findings...)
+	snapshot.Findings = cloneFindings(job.Findings)
 	snapshot.Evidence = append([]models.Evidence(nil), job.Evidence...)
 	snapshot.Candidates = append([]models.PersonCandidate(nil), job.Candidates...)
 	if job.BreachReport != nil {
@@ -145,6 +149,10 @@ func (o *Orchestrator) GetJob(id string) (*models.Job, bool) {
 		analysisCopy.FallbackAddresses = append([]string(nil), job.EmailAnalysis.FallbackAddresses...)
 		snapshot.EmailAnalysis = &analysisCopy
 	}
+	if job.CPFReport != nil {
+		reportCopy := *job.CPFReport
+		snapshot.CPFReport = &reportCopy
+	}
 	if job.CNPJReport != nil {
 		reportCopy := *job.CNPJReport
 		reportCopy.SecondaryActivities = append([]models.CNPJActivity(nil), job.CNPJReport.SecondaryActivities...)
@@ -152,6 +160,20 @@ func (o *Orchestrator) GetJob(id string) (*models.Job, bool) {
 		snapshot.CNPJReport = &reportCopy
 	}
 	return &snapshot, true
+}
+
+func cloneFindings(input []models.Finding) []models.Finding {
+	output := make([]models.Finding, len(input))
+	for index, finding := range input {
+		output[index] = finding
+		output[index].Sources = append([]string(nil), finding.Sources...)
+		output[index].Correlations = make([]models.FindingCorrelation, len(finding.Correlations))
+		for correlationIndex, correlation := range finding.Correlations {
+			output[index].Correlations[correlationIndex] = correlation
+			output[index].Correlations[correlationIndex].RelatedValues = append([]string(nil), correlation.RelatedValues...)
+		}
+	}
+	return output
 }
 
 func (o *Orchestrator) DeleteJob(id string) bool {
@@ -165,6 +187,7 @@ func (o *Orchestrator) DeleteJob(id string) bool {
 		delete(o.cancels, id)
 	}
 	delete(o.jobs, id)
+	delete(o.activeTargets, id)
 	return true
 }
 
@@ -190,10 +213,12 @@ func (o *Orchestrator) runJob(jobID string) {
 	}
 	defer cancel()
 	defer o.unregisterJobCancel(jobID)
+	defer o.forgetActiveTarget(jobID)
 
-	target := models.Target{Type: job.TargetType, Value: job.Target, Person: job.Person}
+	target := o.activeTarget(jobID, models.Target{Type: job.TargetType, Value: job.Target, Person: job.Person})
 	results := o.collectAll(ctx, target, jobID)
 	results = append(results, o.collectPivots(ctx, target, results, jobID)...)
+	o.forgetActiveTarget(jobID)
 
 	findings := normalize(results)
 	findings = deduplicate(findings)
@@ -205,6 +230,7 @@ func (o *Orchestrator) runJob(jobID string) {
 		storedJob.Findings = findings
 		storedJob.BreachReport = extractBreachReport(results)
 		storedJob.EmailAnalysis = extractEmailAnalysis(results)
+		storedJob.CPFReport = extractCPFReport(results)
 		storedJob.CNPJReport = extractCNPJReport(results)
 		if target.Type == models.TargetPerson && target.Person != nil {
 			storedJob.Candidates = ResolvePeople(*target.Person, storedJob.Evidence)
@@ -217,6 +243,21 @@ func (o *Orchestrator) runJob(jobID string) {
 		storedJob.UpdatedAt = time.Now()
 	}
 	o.mu.Unlock()
+}
+
+func (o *Orchestrator) activeTarget(jobID string, fallback models.Target) models.Target {
+	o.mu.RLock()
+	defer o.mu.RUnlock()
+	if target, ok := o.activeTargets[jobID]; ok {
+		return target
+	}
+	return fallback
+}
+
+func (o *Orchestrator) forgetActiveTarget(jobID string) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	delete(o.activeTargets, jobID)
 }
 
 func (o *Orchestrator) registerJobCancel(jobID string, cancel context.CancelFunc) bool {
@@ -302,6 +343,7 @@ func (o *Orchestrator) cleanupExpiredLocked(now time.Time) {
 	for id, job := range o.jobs {
 		if (job.Status == models.StatusDone || job.Status == models.StatusFailed) && job.UpdatedAt.Before(cutoff) {
 			delete(o.jobs, id)
+			delete(o.activeTargets, id)
 		}
 	}
 }
@@ -549,6 +591,10 @@ func normalize(results []models.ModuleResult) []models.Finding {
 				})
 			}
 
+		case models.CPFReport:
+			// O resultado local de CPF possui seção própria e não produz pivôs.
+			continue
+
 		default:
 			// Fallback: fontes que ainda não têm parsing dedicado (ex:
 			// HTML bruto vindo do serviço Python) entram como "raw" até você
@@ -591,6 +637,16 @@ func extractEmailAnalysis(results []models.ModuleResult) *models.EmailAnalysis {
 	return nil
 }
 
+func extractCPFReport(results []models.ModuleResult) *models.CPFReport {
+	for _, result := range results {
+		if report, ok := result.Data.(models.CPFReport); ok {
+			copy := report
+			return &copy
+		}
+	}
+	return nil
+}
+
 func extractCNPJReport(results []models.ModuleResult) *models.CNPJReport {
 	for _, result := range results {
 		if report, ok := result.Data.(models.CNPJReport); ok {
@@ -619,15 +675,14 @@ func normalizeHost(host string) string {
 }
 
 func deduplicate(findings []models.Finding) []models.Finding {
-	// TODO: chave de dedup por (type, value normalizado). Quando bater,
-	// mesclar Sources em vez de descartar.
 	seen := make(map[string]*models.Finding)
 	var order []string
 
 	for _, f := range findings {
-		key := f.Type + ":" + f.Value
+		key := f.Type + ":" + canonicalFindingValue(f)
 		if existing, ok := seen[key]; ok {
 			existing.Sources = uniqueStrings(append(existing.Sources, f.Sources...))
+			existing.Correlations = append(existing.Correlations, f.Correlations...)
 			if f.Confidence > existing.Confidence {
 				existing.Confidence = f.Confidence
 			}
@@ -646,6 +701,22 @@ func deduplicate(findings []models.Finding) []models.Finding {
 		out = append(out, finding)
 	}
 	return out
+}
+
+func canonicalFindingValue(finding models.Finding) string {
+	switch finding.Type {
+	case "profile_url", "raw":
+		if canonical := canonicalEvidenceURL(finding.Value); canonical != "" {
+			return canonical
+		}
+	case "subdomain", "email_domain":
+		return strings.TrimSuffix(normalizeHost(finding.Value), ".")
+	case "username", "username_candidate":
+		return normalizeUsername(finding.Value)
+	case "public_name", "legal_name", "trade_name":
+		return normalizeText(finding.Value)
+	}
+	return strings.ToLower(strings.TrimSpace(finding.Value))
 }
 
 func classifyFindingState(finding models.Finding) models.EvidenceState {
@@ -667,10 +738,95 @@ func classifyFindingState(finding models.Finding) models.EvidenceState {
 }
 
 func correlate(findings []models.Finding) []models.Finding {
-	// TODO: aqui entra a identity resolution de verdade -- fuzzy matching
-	// de nomes, cruzamento de username entre plataformas, confidence score
-	// por combinação de sinais. Por enquanto é passthrough.
+	usernameCandidates := make(map[string][]int)
+	profileGroups := make(map[string][]int)
+	for index := range findings {
+		switch findings[index].Type {
+		case "username_candidate", "username":
+			key := normalizeUsername(findings[index].Value)
+			if key != "" {
+				usernameCandidates[key] = append(usernameCandidates[key], index)
+			}
+		case "profile_url":
+			if username := profileUsername(findings[index].Value); username != "" {
+				profileGroups[username] = append(profileGroups[username], index)
+			}
+		}
+	}
+
+	for username, profileIndexes := range profileGroups {
+		sourceSet := make(map[string]struct{})
+		relatedValues := make([]string, 0, len(profileIndexes))
+		for _, index := range profileIndexes {
+			relatedValues = append(relatedValues, findings[index].Value)
+			for _, source := range findings[index].Sources {
+				sourceSet[strings.SplitN(source, ":", 2)[0]] = struct{}{}
+			}
+		}
+		independentSources := len(sourceSet)
+		_, derivedMatch := usernameCandidates[username]
+		if independentSources < 2 && !derivedMatch {
+			continue
+		}
+		delta := 0.0
+		kind := "derived_username_match"
+		if derivedMatch {
+			delta += 0.05
+		}
+		if independentSources >= 2 {
+			kind = "cross_platform_username"
+			delta += minFloat(0.15, float64(independentSources-1)*0.075)
+		}
+		for _, index := range profileIndexes {
+			finding := &findings[index]
+			finding.Correlations = append(finding.Correlations, models.FindingCorrelation{
+				Kind: kind, Signal: username, RelatedValues: append([]string(nil), relatedValues...),
+				IndependentSources: independentSources, ConfidenceDelta: delta,
+			})
+			finding.Confidence = minFloat(0.99, finding.Confidence+delta)
+			if independentSources >= 2 {
+				finding.State = models.EvidenceCorroborated
+			}
+		}
+		for _, index := range usernameCandidates[username] {
+			findings[index].Correlations = append(findings[index].Correlations, models.FindingCorrelation{
+				Kind: kind, Signal: username, RelatedValues: append([]string(nil), relatedValues...),
+				IndependentSources: independentSources, ConfidenceDelta: 0,
+			})
+		}
+	}
 	return findings
+}
+
+func profileUsername(rawURL string) string {
+	parsed, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || parsed.Hostname() == "" {
+		return ""
+	}
+	parts := strings.FieldsFunc(parsed.EscapedPath(), func(char rune) bool { return char == '/' })
+	if len(parts) == 0 {
+		return ""
+	}
+	candidate, err := url.PathUnescape(parts[len(parts)-1])
+	if err != nil {
+		return ""
+	}
+	candidate = normalizeUsername(candidate)
+	reserved := map[string]bool{"user": true, "users": true, "profile": true, "profiles": true, "people": true, "account": true}
+	if len(candidate) < 2 || reserved[candidate] {
+		return ""
+	}
+	return candidate
+}
+
+func normalizeUsername(value string) string {
+	value = accentReplacer.Replace(strings.ToLower(strings.TrimSpace(strings.TrimPrefix(value, "@"))))
+	return strings.Map(func(char rune) rune {
+		if (char >= 'a' && char <= 'z') || (char >= '0' && char <= '9') || strings.ContainsRune("._-", char) {
+			return char
+		}
+		return -1
+	}, value)
 }
 
 // Garante em tempo de compilação que o client do scraper serve como

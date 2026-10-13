@@ -21,6 +21,7 @@ const (
 	TargetDomain     TargetType = "domain"
 	TargetPerson     TargetType = "person"
 	TargetEmail      TargetType = "email"
+	TargetCPF        TargetType = "cpf"
 	TargetCNPJ       TargetType = "cnpj"
 )
 
@@ -38,9 +39,10 @@ type PersonTarget struct {
 }
 
 type Target struct {
-	Type   TargetType    `json:"type"`
-	Value  string        `json:"value"`
-	Person *PersonTarget `json:"person,omitempty"`
+	Type           TargetType    `json:"type"`
+	Value          string        `json:"value"`
+	SensitiveValue string        `json:"-"`
+	Person         *PersonTarget `json:"person,omitempty"`
 }
 
 // JobStatus representa o estado de uma investigação em andamento.
@@ -55,9 +57,10 @@ const (
 
 // InvestigateRequest é o payload de entrada: o que o usuário quer investigar.
 type InvestigateRequest struct {
-	Target     string        `json:"target"`
-	TargetType TargetType    `json:"target_type,omitempty"`
-	Context    *PersonTarget `json:"context,omitempty"`
+	Target        string        `json:"target"`
+	TargetType    TargetType    `json:"target_type,omitempty"`
+	Context       *PersonTarget `json:"context,omitempty"`
+	CPFAuthorized bool          `json:"cpf_authorized,omitempty"`
 }
 
 // ModuleResult é o resultado bruto de um único coletor (web search, scraper, API).
@@ -71,12 +74,21 @@ type ModuleResult struct {
 
 // Finding é um dado já normalizado e deduplicado, pronto pra entrar na correlação.
 type Finding struct {
-	Type       string        `json:"type"` // ex: "email", "username", "breach", "profile_url"
-	Value      string        `json:"value"`
-	Sources    []string      `json:"sources"`    // de quais módulos esse finding veio (após dedup)
-	Confidence float64       `json:"confidence"` // score simples por enquanto, refina depois
-	State      EvidenceState `json:"state"`
-	FetchedAt  time.Time     `json:"fetched_at"`
+	Type         string               `json:"type"` // ex: "email", "username", "breach", "profile_url"
+	Value        string               `json:"value"`
+	Sources      []string             `json:"sources"`    // de quais módulos esse finding veio (após dedup)
+	Confidence   float64              `json:"confidence"` // score simples por enquanto, refina depois
+	State        EvidenceState        `json:"state"`
+	Correlations []FindingCorrelation `json:"correlations,omitempty"`
+	FetchedAt    time.Time            `json:"fetched_at"`
+}
+
+type FindingCorrelation struct {
+	Kind               string   `json:"kind"`
+	Signal             string   `json:"signal"`
+	RelatedValues      []string `json:"related_values"`
+	IndependentSources int      `json:"independent_sources"`
+	ConfidenceDelta    float64  `json:"confidence_delta"`
 }
 
 // Evidence é uma ocorrência pública coletada. O score final é calculado pelo
@@ -228,6 +240,17 @@ type CNPJReport struct {
 	Message             string                     `json:"message,omitempty"`
 }
 
+// CPFReport registra somente o resultado da validação matemática local. O
+// número completo nunca é serializado, consultado na rede ou mantido no job.
+type CPFReport struct {
+	Valid      bool      `json:"valid"`
+	MaskedCPF  string    `json:"masked_cpf"`
+	Source     string    `json:"source"`
+	CheckedAt  time.Time `json:"checked_at"`
+	NetworkUse bool      `json:"network_use"`
+	Message    string    `json:"message"`
+}
+
 // JobProgress permite que a interface acompanhe coletores demorados sem
 // esperar o relatório inteiro ficar pronto.
 type JobProgress struct {
@@ -268,6 +291,7 @@ type Job struct {
 	Candidates    []PersonCandidate  `json:"candidates,omitempty"`
 	BreachReport  *EmailBreachReport `json:"breach_report,omitempty"`
 	EmailAnalysis *EmailAnalysis     `json:"email_analysis,omitempty"`
+	CPFReport     *CPFReport         `json:"cpf_report,omitempty"`
 	CNPJReport    *CNPJReport        `json:"cnpj_report,omitempty"`
 	Progress      JobProgress        `json:"progress"`
 	Pivots        PivotProgress      `json:"pivots"`

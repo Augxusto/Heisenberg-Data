@@ -99,6 +99,78 @@ func TestBuildTargetRejectsInvalidCNPJCheckDigits(t *testing.T) {
 	}
 }
 
+func TestBuildTargetRequiresCPFConsentAndMasksValue(t *testing.T) {
+	request := models.InvestigateRequest{Target: "529.982.247-25", TargetType: "cpf"}
+	if _, err := buildTarget(request); err == nil {
+		t.Fatal("CPF sem autorização deveria ser rejeitado")
+	}
+	request.CPFAuthorized = true
+	target, err := buildTarget(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if target.Type != models.TargetCPF || target.Value != "***.***.***-25" || target.SensitiveValue != "52998224725" {
+		t.Fatalf("alvo de CPF inesperado: %#v", target)
+	}
+}
+
+func TestCPFInvestigationEndToEndNeverReturnsFullNumber(t *testing.T) {
+	orch := orchestrator.New(orchestrator.NewCPFValidationCollector())
+	handler := newMux(orch, middleware.NewRateLimiter(2, time.Minute))
+	body := `{"target":"529.982.247-25","target_type":"cpf","cpf_authorized":true}`
+	request := httptest.NewRequest(http.MethodPost, "/investigate", strings.NewReader(body))
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("criação retornou %d: %s", response.Code, response.Body.String())
+	}
+	var created map[string]string
+	if err := json.NewDecoder(response.Body).Decode(&created); err != nil {
+		t.Fatal(err)
+	}
+	jobID := created["job_id"]
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		request = httptest.NewRequest(http.MethodGet, "/investigate/"+jobID+"/report", nil)
+		response = httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if response.Code != http.StatusOK {
+			t.Fatalf("relatório retornou %d", response.Code)
+		}
+		if strings.Contains(response.Body.String(), "52998224725") || strings.Contains(response.Body.String(), "529.982.247-25") {
+			t.Fatalf("CPF completo vazou no relatório: %s", response.Body.String())
+		}
+		var job models.Job
+		if err := json.Unmarshal(response.Body.Bytes(), &job); err != nil {
+			t.Fatal(err)
+		}
+		if job.Status == models.StatusDone {
+			if job.Target != "***.***.***-25" || job.CPFReport == nil || !job.CPFReport.Valid || job.CPFReport.NetworkUse {
+				t.Fatalf("relatório de CPF inesperado: %#v", job)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("investigação de CPF não terminou")
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	request = httptest.NewRequest(http.MethodGet, "/investigate/"+jobID+"/export/json?view=technical", nil)
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK || strings.Contains(response.Body.String(), "52998224725") {
+		t.Fatalf("exportação insegura (%d): %s", response.Code, response.Body.String())
+	}
+
+	request = httptest.NewRequest(http.MethodDelete, "/investigate/"+jobID, nil)
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusNoContent {
+		t.Fatalf("exclusão retornou %d", response.Code)
+	}
+}
+
 func TestInvestigateRejectsOversizedPersonContext(t *testing.T) {
 	handler := newMux(orchestrator.New(), middleware.NewRateLimiter(2, time.Minute))
 	body, _ := json.Marshal(models.InvestigateRequest{

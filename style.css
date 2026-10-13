@@ -210,6 +210,23 @@ body.has-results .container {
 .context-input:focus { border-color: var(--crystal-blue); }
 .context-wide { grid-column: 1 / -1; }
 
+.consent-label {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.7rem;
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    line-height: 1.5;
+    cursor: pointer;
+}
+
+.consent-label input {
+    width: 1rem;
+    height: 1rem;
+    margin-top: 0.1rem;
+    accent-color: var(--crystal-blue);
+}
+
 .search-input {
     width: 100%;
     padding: 1.25rem 1.5rem;

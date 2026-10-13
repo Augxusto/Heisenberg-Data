@@ -38,6 +38,7 @@ func main() {
 	gravatar := orchestrator.NewGravatarCollector(getEnv("GRAVATAR_API_KEY", ""))
 	githubEmail := orchestrator.NewGitHubEmailCollector(getEnv("GITHUB_TOKEN", ""))
 	openPGP := orchestrator.NewOpenPGPCollector()
+	cpfValidation := orchestrator.NewCPFValidationCollector()
 	brasilAPICNPJ := orchestrator.NewBrasilAPICNPJCollector()
 
 	orchConfig := orchestrator.DefaultConfig()
@@ -46,7 +47,7 @@ func main() {
 	orchConfig.JobTimeout = time.Duration(positiveIntEnv("JOB_TIMEOUT_SECONDS", int(orchConfig.JobTimeout/time.Second))) * time.Second
 	orchConfig.MaxPivotDepth = positiveIntEnv("PIVOT_MAX_DEPTH", orchConfig.MaxPivotDepth)
 	orchConfig.MaxPivotTargets = positiveIntEnv("PIVOT_MAX_TARGETS", orchConfig.MaxPivotTargets)
-	orch := orchestrator.NewWithConfig(orchConfig, crtSh, certspotter, usernameRecon, githubPeople, searxngPeople, wikidataPeople, xposedOrNot, emailAnalysis, gravatar, githubEmail, openPGP, brasilAPICNPJ)
+	orch := orchestrator.NewWithConfig(orchConfig, crtSh, certspotter, usernameRecon, githubPeople, searxngPeople, wikidataPeople, xposedOrNot, emailAnalysis, gravatar, githubEmail, openPGP, cpfValidation, brasilAPICNPJ)
 	apiKey := getEnv("API_KEY", "")
 	if err := validateProductionConfig(apiKey); err != nil {
 		log.Fatal(err)
@@ -224,6 +225,7 @@ func handleStatus(orch *orchestrator.Orchestrator) http.HandlerFunc {
 			"candidates":     job.Candidates,
 			"breach_report":  job.BreachReport,
 			"email_analysis": job.EmailAnalysis,
+			"cpf_report":     job.CPFReport,
 			"cnpj_report":    job.CNPJReport,
 			"updated_at":     job.UpdatedAt,
 		})
@@ -241,11 +243,9 @@ func buildTarget(req models.InvestigateRequest) (models.Target, error) {
 		targetType = models.TargetPerson
 	case "url":
 		targetType = models.TargetDomain
-	case "cpf":
-		targetType = models.TargetUnknown
 	case "":
 		targetType = inferTargetType(value)
-	case models.TargetPerson, models.TargetDomain, models.TargetUsername, models.TargetIdentifier, models.TargetEmail, models.TargetCNPJ, models.TargetUnknown:
+	case models.TargetPerson, models.TargetDomain, models.TargetUsername, models.TargetIdentifier, models.TargetEmail, models.TargetCPF, models.TargetCNPJ, models.TargetUnknown:
 	default:
 		return models.Target{}, fmt.Errorf("target_type não suportado")
 	}
@@ -256,6 +256,17 @@ func buildTarget(req models.InvestigateRequest) (models.Target, error) {
 		if parseErr != nil || address.Address != value {
 			return models.Target{}, fmt.Errorf("informe um endereço de email válido")
 		}
+	}
+	if targetType == models.TargetCPF {
+		if !req.CPFAuthorized {
+			return models.Target{}, fmt.Errorf("confirme a autorização para validar o CPF")
+		}
+		normalized, normalizeErr := orchestrator.NormalizeCPF(value)
+		if normalizeErr != nil {
+			return models.Target{}, normalizeErr
+		}
+		target.Value = orchestrator.MaskCPF(normalized)
+		target.SensitiveValue = normalized
 	}
 	if targetType == models.TargetCNPJ {
 		normalized, normalizeErr := orchestrator.NormalizeCNPJ(value)
@@ -284,6 +295,9 @@ func buildTarget(req models.InvestigateRequest) (models.Target, error) {
 func inferTargetType(value string) models.TargetType {
 	if _, err := orchestrator.NormalizeCNPJ(value); err == nil {
 		return models.TargetCNPJ
+	}
+	if _, err := orchestrator.NormalizeCPF(value); err == nil {
+		return models.TargetCPF
 	}
 	if address, err := mail.ParseAddress(value); err == nil && address.Address == value && strings.Contains(value, "@") {
 		return models.TargetEmail
