@@ -483,6 +483,11 @@ function renderResults(job) {
         return;
     }
 
+    if (job.target_type === "domain") {
+        renderDomainReport(job.domain_dns, job.domain_web, job.findings || []);
+        return;
+    }
+
     if (job.target_type === "person") {
         renderPersonCandidates(job.candidates || [], true);
         if (!job.candidates || job.candidates.length === 0) {
@@ -655,6 +660,222 @@ function renderCaseWorkspace(job) {
     if (caseGraphVisible && currentCase.investigations.length > 0) {
         renderCaseGraph(currentCase);
     }
+}
+
+
+function renderDomainReport(dns, web, findings) {
+
+    const tabs = document.createElement("div");
+    tabs.className = "result-tabs";
+    tabs.setAttribute("role", "tablist");
+    const panelSpecs = [
+        ["Visão geral", "domain-overview-panel"],
+        ["DNS", "domain-dns-panel"],
+        ["Web e TLS", "domain-web-panel"],
+        ["Arquivos públicos", "domain-files-panel"],
+        ["Hosts relacionados (" + findings.filter(function (item) { return item.type === "subdomain"; }).length + ")", "domain-hosts-panel"]
+    ];
+    const items = panelSpecs.map(function (spec, index) {
+        const panel = document.createElement("section");
+        panel.className = "result-tab-panel domain-report-panel";
+        panel.id = spec[1];
+        panel.setAttribute("role", "tabpanel");
+        panel.hidden = index !== 0;
+        return { button: createResultTab(spec[0], panel, index === 0), panel: panel };
+    });
+    items.forEach(function (item) {
+        item.button.addEventListener("click", function () {
+            items.forEach(function (candidate) {
+                const selected = candidate === item;
+                candidate.button.classList.toggle("active", selected);
+                candidate.button.setAttribute("aria-selected", String(selected));
+                candidate.button.tabIndex = selected ? 0 : -1;
+                candidate.panel.hidden = !selected;
+            });
+        });
+        tabs.appendChild(item.button);
+    });
+
+    renderDomainOverview(items[0].panel, dns, web);
+    renderDomainDNS(items[1].panel, dns);
+    renderDomainWeb(items[2].panel, web);
+    renderDomainPublicFiles(items[3].panel, web);
+    renderDomainHosts(items[4].panel, findings);
+    resultsContainer.appendChild(tabs);
+    items.forEach(function (item) { resultsContainer.appendChild(item.panel); });
+}
+
+
+function renderDomainOverview(container, dns, web) {
+
+    const card = document.createElement("article");
+    card.className = "result-card domain-overview";
+    const heading = document.createElement("div");
+    heading.className = "result-source";
+    heading.textContent = dns && dns.resolved ? "Domínio observado" : "Observação incompleta";
+    card.appendChild(heading);
+    const metrics = document.createElement("div");
+    metrics.className = "breach-metrics domain-metrics";
+    appendBreachMetric(metrics, "Domínio", dns ? dns.domain : (web ? web.domain : "—"));
+    appendBreachMetric(metrics, "DNS", dns && dns.resolved ? "responde" : "não confirmado");
+    appendBreachMetric(metrics, "Site", web && web.reachable ? "HTTP " + web.http_status : "não acessível");
+    appendBreachMetric(metrics, "TLS", web && web.tls && web.tls.observed ? web.tls.version : "não observado");
+    appendBreachMetric(metrics, "DNSSEC", dns && dns.dnssec_status ? dns.dnssec_status : "desconhecido");
+    appendBreachMetric(metrics, "Email", dns && dns.mx && dns.mx.length ? dns.mx.length + " MX" : "sem MX observado");
+    card.appendChild(metrics);
+    const note = document.createElement("p");
+    note.className = "breach-message";
+    note.textContent = "Dados observados diretamente no DNS e no endpoint público do domínio. Ausência de registro não prova que o serviço não exista.";
+    card.appendChild(note);
+    container.appendChild(card);
+}
+
+
+function renderDomainDNS(container, dns) {
+
+    if (!dns) {
+        appendDomainEmpty(container, "A coleta DNS não retornou um relatório.");
+        return;
+    }
+    appendDomainSection(container, "Resolução", [
+        ["A", (dns.ipv4 || []).join(", ")], ["AAAA", (dns.ipv6 || []).join(", ")],
+        ["CNAME", dns.cname], ["SOA", dns.soa], ["DNSSEC", dns.dnssec_status]
+    ]);
+    appendDomainSection(container, "Autoridade e email", [
+        ["NS", (dns.name_servers || []).join("\n")],
+        ["MX", (dns.mx || []).map(function (item) { return item.preference + " " + item.host; }).join("\n")],
+        ["SPF", (dns.spf || []).join("\n")], ["DMARC", (dns.dmarc || []).join("\n")],
+        ["MTA-STS", (dns.mta_sts || []).join("\n")], ["TLS-RPT", (dns.tls_reporting || []).join("\n")]
+    ]);
+    appendDomainSection(container, "Publicação DNS", [
+        ["CAA", (dns.caa || []).join("\n")], ["TXT", (dns.txt || []).join("\n")]
+    ]);
+}
+
+
+function renderDomainWeb(container, web) {
+
+    if (!web || !web.reachable) {
+        appendDomainEmpty(container, web && web.observed_error ? "Site não acessível: " + web.observed_error : "Nenhuma resposta web foi observada.");
+        return;
+    }
+    appendDomainSection(container, "Endpoint", [
+        ["URL final", web.final_url], ["HTTP", String(web.http_status || "—")],
+        ["Título", web.title], ["Gerador", web.generator]
+    ], true);
+    const tls = web.tls || {};
+    appendDomainSection(container, "Certificado", [
+        ["Protocolo", tls.version], ["Emissor", tls.issuer], ["Titular", tls.subject],
+        ["Válido desde", formatDomainDate(tls.valid_from)], ["Válido até", formatDomainDate(tls.valid_to)],
+        ["Nomes", (tls.dns_names || []).join("\n")]
+    ]);
+    const headerRows = Object.keys(web.headers || {}).sort().map(function (key) {
+        return [key, web.headers[key]];
+    });
+    appendDomainSection(container, "Cabeçalhos observados", headerRows);
+}
+
+
+function renderDomainPublicFiles(container, web) {
+
+    if (!web) {
+        appendDomainEmpty(container, "A coleta web não retornou um relatório.");
+        return;
+    }
+    [
+        ["security.txt", web.security_txt],
+        ["robots.txt", web.robots_txt],
+        ["sitemap.xml", web.sitemap]
+    ].forEach(function (entry) {
+        const file = entry[1] || {};
+        appendDomainSection(container, entry[0], [
+            ["Estado", file.present ? "publicado" : "não observado"],
+            ["HTTP", file.status ? String(file.status) : "—"],
+            ["URL", file.url],
+            ["Dados", (file.values || []).join("\n")]
+        ], true);
+    });
+}
+
+
+function renderDomainHosts(container, findings) {
+
+    const hosts = findings.filter(function (item) { return item.type === "subdomain"; });
+    if (!hosts.length) {
+        appendDomainEmpty(container, "Nenhum host relacionado foi observado nas fontes de transparência de certificados.");
+        return;
+    }
+    hosts.forEach(function (finding) {
+        const card = document.createElement("article");
+        card.className = "result-card";
+        const source = document.createElement("div");
+        source.className = "result-source";
+        source.textContent = (finding.sources || []).join(", ") || "Certificate Transparency";
+        const value = document.createElement("div");
+        value.className = "result-value";
+        value.textContent = finding.value;
+        const meta = document.createElement("div");
+        meta.className = "result-meta";
+        meta.textContent = "host observado em certificado público";
+        card.appendChild(source);
+        card.appendChild(value);
+        card.appendChild(meta);
+        container.appendChild(card);
+    });
+}
+
+
+function appendDomainSection(container, title, rows, linkURLs) {
+
+    const section = document.createElement("section");
+    section.className = "domain-data-section";
+    const heading = document.createElement("h3");
+    heading.textContent = title;
+    section.appendChild(heading);
+    const list = document.createElement("dl");
+    rows.filter(function (row) { return row[1]; }).forEach(function (row) {
+        const term = document.createElement("dt");
+        term.textContent = row[0];
+        const description = document.createElement("dd");
+        if (linkURLs && (row[0] === "URL" || row[0] === "URL final")) {
+            const link = document.createElement("a");
+            link.href = row[1];
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            link.textContent = row[1];
+            description.appendChild(link);
+        } else {
+            description.textContent = row[1];
+        }
+        list.appendChild(term);
+        list.appendChild(description);
+    });
+    if (!list.children.length) {
+        const empty = document.createElement("p");
+        empty.className = "domain-data-empty";
+        empty.textContent = "não observado";
+        section.appendChild(empty);
+    } else {
+        section.appendChild(list);
+    }
+    container.appendChild(section);
+}
+
+
+function appendDomainEmpty(container, message) {
+
+    const empty = document.createElement("div");
+    empty.className = "results-empty";
+    empty.textContent = message;
+    container.appendChild(empty);
+}
+
+
+function formatDomainDate(value) {
+
+    if (!value || String(value).startsWith("0001-")) return "";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString("pt-BR");
 }
 
 

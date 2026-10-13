@@ -159,6 +159,14 @@ func (o *Orchestrator) GetJob(id string) (*models.Job, bool) {
 		reportCopy.Provenance = cloneFieldProvenance(job.CNPJReport.Provenance)
 		snapshot.CNPJReport = &reportCopy
 	}
+	if job.DomainDNS != nil {
+		reportCopy := cloneDomainDNSReport(*job.DomainDNS)
+		snapshot.DomainDNS = &reportCopy
+	}
+	if job.DomainWeb != nil {
+		reportCopy := cloneDomainWebReport(*job.DomainWeb)
+		snapshot.DomainWeb = &reportCopy
+	}
 	return &snapshot, true
 }
 
@@ -232,6 +240,8 @@ func (o *Orchestrator) runJob(jobID string) {
 		storedJob.EmailAnalysis = extractEmailAnalysis(results)
 		storedJob.CPFReport = extractCPFReport(results)
 		storedJob.CNPJReport = extractCNPJReport(results)
+		storedJob.DomainDNS = extractDomainDNSReport(results)
+		storedJob.DomainWeb = extractDomainWebReport(results)
 		if target.Type == models.TargetPerson && target.Person != nil {
 			storedJob.Candidates = ResolvePeople(*target.Person, storedJob.Evidence)
 		}
@@ -543,6 +553,32 @@ func normalize(results []models.ModuleResult) []models.Finding {
 					Confidence: 0.6, FetchedAt: r.FetchedAt,
 				})
 			}
+			for _, address := range append(append([]string(nil), data.IPv4...), data.IPv6...) {
+				findings = append(findings, models.Finding{
+					Type: "ip_address", Value: address, Sources: []string{r.Source},
+					Confidence: 0.7, State: models.EvidenceObserved, FetchedAt: r.FetchedAt,
+				})
+			}
+			for _, record := range data.MX {
+				findings = append(findings, models.Finding{
+					Type: "mail_server", Value: record.Host, Sources: []string{r.Source},
+					Confidence: 0.65, State: models.EvidenceObserved, FetchedAt: r.FetchedAt,
+				})
+			}
+			for _, host := range data.NameServers {
+				findings = append(findings, models.Finding{
+					Type: "name_server", Value: host, Sources: []string{r.Source},
+					Confidence: 0.65, State: models.EvidenceObserved, FetchedAt: r.FetchedAt,
+				})
+			}
+
+		case models.DomainWebReport:
+			if data.Reachable && data.FinalURL != "" {
+				findings = append(findings, models.Finding{
+					Type: "website_url", Value: data.FinalURL, Sources: []string{r.Source},
+					Confidence: 0.85, State: models.EvidenceObserved, FetchedAt: r.FetchedAt,
+				})
+			}
 
 		case models.EmailBreachReport:
 			// Exposição fica em uma seção própria do relatório e nunca entra no
@@ -671,6 +707,61 @@ func extractCNPJReport(results []models.ModuleResult) *models.CNPJReport {
 		}
 	}
 	return nil
+}
+
+func extractDomainDNSReport(results []models.ModuleResult) *models.DomainDNSReport {
+	for _, result := range results {
+		if report, ok := result.Data.(models.DomainDNSReport); ok {
+			copy := cloneDomainDNSReport(report)
+			return &copy
+		}
+	}
+	return nil
+}
+
+func extractDomainWebReport(results []models.ModuleResult) *models.DomainWebReport {
+	for _, result := range results {
+		if report, ok := result.Data.(models.DomainWebReport); ok {
+			copy := cloneDomainWebReport(report)
+			return &copy
+		}
+	}
+	return nil
+}
+
+func cloneDomainDNSReport(report models.DomainDNSReport) models.DomainDNSReport {
+	report.IPv4 = append([]string(nil), report.IPv4...)
+	report.IPv6 = append([]string(nil), report.IPv6...)
+	report.MX = append([]models.DomainMXRecord(nil), report.MX...)
+	report.NameServers = append([]string(nil), report.NameServers...)
+	report.TXT = append([]string(nil), report.TXT...)
+	report.CAA = append([]string(nil), report.CAA...)
+	report.SPF = append([]string(nil), report.SPF...)
+	report.DMARC = append([]string(nil), report.DMARC...)
+	report.MTASTS = append([]string(nil), report.MTASTS...)
+	report.TLSReporting = append([]string(nil), report.TLSReporting...)
+	return report
+}
+
+func cloneDomainWebReport(report models.DomainWebReport) models.DomainWebReport {
+	report.Redirects = append([]string(nil), report.Redirects...)
+	report.TLS.DNSNames = append([]string(nil), report.TLS.DNSNames...)
+	report.Headers = cloneStringMap(report.Headers)
+	report.SecurityTXT.Values = append([]string(nil), report.SecurityTXT.Values...)
+	report.RobotsTXT.Values = append([]string(nil), report.RobotsTXT.Values...)
+	report.Sitemap.Values = append([]string(nil), report.Sitemap.Values...)
+	return report
+}
+
+func cloneStringMap(input map[string]string) map[string]string {
+	if input == nil {
+		return nil
+	}
+	copy := make(map[string]string, len(input))
+	for key, value := range input {
+		copy[key] = value
+	}
+	return copy
 }
 
 func cloneFieldProvenance(input map[string]models.FieldProvenance) map[string]models.FieldProvenance {

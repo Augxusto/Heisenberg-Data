@@ -169,6 +169,16 @@ func (r *pdfRenderer) visualConclusion() {
 }
 
 func (r *pdfRenderer) visualSpecializedAnalysis() {
+	if dns := r.document.DomainDNS; dns != nil {
+		r.section("Domínio")
+		r.keyValue("Endereço", dns.Domain)
+		r.keyValue("DNS", yesNo(dns.Resolved))
+		r.keyValue("DNSSEC", dns.DNSSECStatus)
+		if web := r.document.DomainWeb; web != nil {
+			r.keyValue("Site", firstNonEmpty(web.FinalURL, "não acessível"))
+			r.keyValue("HTTPS", yesNo(web.TLS.Observed))
+		}
+	}
 	if cpf := r.document.CPFReport; cpf != nil {
 		r.section("O que foi verificado")
 		r.keyValue("CPF exibido", cpf.MaskedCPF)
@@ -267,6 +277,7 @@ func friendlyFindingType(value string) string {
 	labels := map[string]string{
 		"profile_url": "Perfil público", "username": "Nome de usuário", "username_candidate": "Possível nome de usuário",
 		"domain": "Domínio observado no DNS", "cname": "Destino CNAME", "subdomain": "Endereço relacionado ao domínio", "email": "Email", "breach": "Exposição histórica",
+		"ip_address": "Endereço IP", "mail_server": "Servidor de email", "name_server": "Servidor DNS", "website_url": "Site observado",
 	}
 	if label := labels[value]; label != "" {
 		return label
@@ -345,6 +356,29 @@ func (r *pdfRenderer) metrics() {
 }
 
 func (r *pdfRenderer) specializedAnalysis() {
+	if dns := r.document.DomainDNS; dns != nil {
+		r.section("Dossiê técnico do domínio")
+		r.keyValue("Domínio", dns.Domain)
+		r.keyValue("IPv4", strings.Join(dns.IPv4, ", "))
+		r.keyValue("IPv6", strings.Join(dns.IPv6, ", "))
+		r.keyValue("CNAME", dns.CNAME)
+		r.keyValue("DNS autoritativo", strings.Join(dns.NameServers, ", "))
+		r.keyValue("DNSSEC", dns.DNSSECStatus)
+		r.keyValue("SPF", strings.Join(dns.SPF, " | "))
+		r.keyValue("DMARC", strings.Join(dns.DMARC, " | "))
+		if web := r.document.DomainWeb; web != nil {
+			r.keyValue("URL final", web.FinalURL)
+			r.keyValue("HTTP", fmt.Sprintf("%d", web.HTTPStatus))
+			r.keyValue("Título", web.Title)
+			if web.TLS.Observed {
+				r.keyValue("TLS", web.TLS.Version+" · "+web.TLS.Issuer)
+				r.keyValue("Certificado válido até", formatTime(web.TLS.ValidTo))
+			}
+			r.keyValue("security.txt", yesNo(web.SecurityTXT.Present))
+			r.keyValue("robots.txt", yesNo(web.RobotsTXT.Present))
+			r.keyValue("sitemap.xml", yesNo(web.Sitemap.Present))
+		}
+	}
 	if cpf := r.document.CPFReport; cpf != nil {
 		r.section("Validação local de CPF")
 		r.keyValue("CPF", cpf.MaskedCPF)

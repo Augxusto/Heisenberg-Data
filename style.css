@@ -3443,6 +3443,86 @@ body.has-results .logo-container {
     }
 }
 
+/* Dossiê de domínio: leitura densa, sem transformar cada dado em um card. */
+.domain-report-panel {
+    padding-bottom: 0.5rem;
+}
+
+.domain-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.domain-data-section {
+    padding: 1rem 0;
+    border-bottom: 1px solid #202e35;
+}
+
+.domain-data-section h3 {
+    margin: 0 0 0.8rem;
+    color: #9bc494;
+    font: 500 0.68rem 'IBM Plex Mono', monospace;
+    letter-spacing: 0.025em;
+}
+
+.domain-data-section dl {
+    display: grid;
+    grid-template-columns: minmax(7rem, 0.25fr) minmax(0, 1fr);
+    margin: 0;
+}
+
+.domain-data-section dt,
+.domain-data-section dd {
+    margin: 0;
+    padding: 0.55rem 0;
+    border-top: 1px solid #17262d;
+    font: 400 0.7rem 'IBM Plex Mono', monospace;
+    line-height: 1.55;
+}
+
+.domain-data-section dt {
+    color: #667880;
+}
+
+.domain-data-section dd {
+    color: #bdcbd0;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.domain-data-section dd a {
+    color: #7db6c1;
+    text-decoration: none;
+}
+
+.domain-data-section dd a:hover {
+    text-decoration: underline;
+}
+
+.domain-data-empty {
+    margin: 0;
+    color: #667880;
+    font: 400 0.68rem 'IBM Plex Mono', monospace;
+}
+
+@media (max-width: 680px) {
+    .domain-metrics {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .domain-data-section dl {
+        grid-template-columns: 1fr;
+    }
+
+    .domain-data-section dt {
+        padding-bottom: 0.1rem;
+    }
+
+    .domain-data-section dd {
+        padding-top: 0.1rem;
+        border-top: 0;
+    }
+}
+
 .graph-detail-relations {
     display: grid;
     width: 100%;

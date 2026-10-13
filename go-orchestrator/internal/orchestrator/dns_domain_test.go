@@ -2,7 +2,10 @@ package orchestrator
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/ovrride/osint-orchestrator/internal/models"
@@ -12,6 +15,43 @@ type fakeDomainResolver struct {
 	hosts   []string
 	hostErr error
 	cname   string
+}
+
+func TestDNSDomainCollectorBuildsEmailSecurityPosture(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := r.URL.Query().Get("name")
+		record := r.URL.Query().Get("type")
+		response := map[string]any{"Status": 0, "AD": false, "Answer": []map[string]any{}}
+		answer := func(recordType int, data string) {
+			response["Answer"] = []map[string]any{{"type": recordType, "data": data}, {"type": 46, "data": "assinatura que deve ser ignorada"}}
+		}
+		switch {
+		case record == "MX":
+			answer(15, "10 mx.example.net.")
+		case record == "NS":
+			answer(2, "ns1.example.net.")
+		case record == "TXT" && name == "example.com":
+			answer(16, `"v=spf1 -all"`)
+		case record == "TXT" && name == "_dmarc.example.com":
+			answer(16, `"v=DMARC1; p=reject"`)
+		case record == "DNSKEY":
+			response["AD"] = true
+			answer(48, "257 3 13 key")
+		}
+		w.Header().Set("Content-Type", "application/dns-json")
+		json.NewEncoder(w).Encode(response)
+	}))
+	defer server.Close()
+
+	collector := &DNSDomainCollector{
+		resolver: fakeDomainResolver{hosts: []string{"203.0.113.10"}},
+		client:   server.Client(), dohURL: server.URL,
+	}
+	result := collector.Collect(context.Background(), models.Target{Type: models.TargetDomain, Value: "example.com"})
+	report, ok := result.Data.(models.DomainDNSReport)
+	if !ok || len(report.MX) != 1 || len(report.SPF) != 1 || len(report.DMARC) != 1 || report.DNSSECStatus != "validado" {
+		t.Fatalf("postura DNS inesperada: %#v", result.Data)
+	}
 }
 
 func (r fakeDomainResolver) LookupHost(context.Context, string) ([]string, error) {

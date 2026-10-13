@@ -13,7 +13,7 @@ Heisenberg Data é uma plataforma pessoal de OSINT para consultar fontes públic
 | Entrada | Implementação atual | Resultado |
 | --- | --- | --- |
 | `@username` ou identificador simples | Consulta concorrente em 63 plataformas públicas | Perfis confirmados, ausentes, não confirmados, bloqueados ou com erro |
-| Domínio ou URL | DNS direto e Certificate Transparency via crt.sh e CertSpotter | Resolução DNS observada, CNAME público, hosts e subdomínios deduplicados |
+| Domínio ou URL | DNS, postura de email, HTTP/TLS, arquivos públicos e Certificate Transparency | Dossiê técnico do domínio, site e hosts relacionados |
 | Nome completo | GitHub, Wikidata e busca web pela instância própria do SearXNG | Candidatos, evidências, score explicável e contradições |
 | Email | Consulta de exposição conhecida no XposedOrNot | Aba independente de vazamentos com nomes, datas e classes de dados quando disponíveis |
 | CPF | Utilitário de validação matemática estritamente local e consentida | Resultado mascarado, sem consulta externa, caso local, vínculos ou enriquecimento |
@@ -45,6 +45,11 @@ Plataformas consultadas:
 - Aceita domínio nu ou URL e extrai o hostname pesquisável.
 - Verifica diretamente a resolução DNS do domínio informado e registra seu CNAME público quando houver, cobrindo hospedagens com certificado curinga como Vercel e GitHub Pages (`github.io`).
 - Trata o DNS como infraestrutura observada, não como prova de que o site existe: provedores com DNS curinga podem responder até para nomes sem publicação.
+- Reúne A, AAAA, CNAME, MX, NS, TXT, CAA e SOA, além de DNSSEC e das políticas SPF, DMARC, MTA-STS e TLS-RPT publicadas.
+- Observa o endpoint web público, status HTTP, URL final, título, gerador, cabeçalhos selecionados e certificado TLS sem executar JavaScript da página.
+- Verifica a publicação de `/.well-known/security.txt`, `robots.txt` e `sitemap.xml`, exibindo apenas metadados úteis e limitados.
+- Bloqueia IPs privados, loopback, link-local e CGNAT inclusive após redirecionamentos, evitando acesso à rede interna pelo coletor web.
+- Organiza o resultado em abas próprias de visão geral, DNS, Web/TLS, arquivos públicos e hosts relacionados.
 - Consulta `crt.sh` em JSON e a API pública de emissões do CertSpotter.
 - Extrai nomes DNS dos certificados, inclusive valores multilinha.
 - Normaliza para minúsculas e remove duplicatas.
@@ -171,6 +176,8 @@ O XposedOrNot recebe o email completo na URL. Use essa consulta somente para ema
 | crt.sh | Certificate Transparency | Não | `/?q=%.dominio&output=json` |
 | CertSpotter API v1 | Certificate Transparency | Não no uso básico | `/v1/issuances` |
 | DNS público pelo resolvedor do sistema | Validação do recebimento de email pelo domínio | Não | Registros `MX` com fallback `A`/`AAAA` |
+| Cloudflare DNS over HTTPS | Inventário DNS e postura de segurança do domínio | Não | Consulta JSON de registros públicos |
+| Site do domínio | HTTP, TLS e arquivos públicos padronizados | Não | `/`, `/.well-known/security.txt`, `/robots.txt` e `/sitemap.xml` |
 | XposedOrNot API v1 | Exposição conhecida de emails e catálogo de incidentes | Não no uso pessoal de baixo volume | `/v1/check-email/{email}` e `/v1/breaches` |
 | Sites públicos de perfil | Verificação de usernames | Conforme cada plataforma | URLs públicas dos perfis |
 

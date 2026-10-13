@@ -49,6 +49,8 @@ type Document struct {
 	BreachReport  *models.EmailBreachReport `json:"breach_report,omitempty"`
 	CPFReport     *models.CPFReport         `json:"cpf_report,omitempty"`
 	CNPJReport    *models.CNPJReport        `json:"cnpj_report,omitempty"`
+	DomainDNS     *models.DomainDNSReport   `json:"domain_dns,omitempty"`
+	DomainWeb     *models.DomainWebReport   `json:"domain_web,omitempty"`
 }
 
 type Investigation struct {
@@ -121,6 +123,8 @@ func Build(job *models.Job, view View, generatedAt time.Time) Document {
 		BreachReport:  cloneBreachReport(job.BreachReport),
 		CPFReport:     cloneCPFReport(job.CPFReport),
 		CNPJReport:    cloneCNPJReport(job.CNPJReport),
+		DomainDNS:     cloneDomainDNSReport(job.DomainDNS),
+		DomainWeb:     cloneDomainWebReport(job.DomainWeb),
 		Warnings:      reportWarnings(job),
 		Pivots:        job.Pivots,
 	}
@@ -186,7 +190,7 @@ func explainConfidence(findingType string, confidence float64) (string, string) 
 		return "baixa", "Username derivado do email; não confirma que a conta pertença ao titular."
 	case "subdomain":
 		return label, "O subdomínio representa infraestrutura pública e não identifica uma pessoa."
-	case "domain", "cname":
+	case "domain", "cname", "ip_address", "mail_server", "name_server", "website_url":
 		return label, "O DNS indica infraestrutura pública, mas serviços com DNS curinga também respondem para nomes sem site publicado."
 	case "profile_url":
 		if confidence < 0.9 {
@@ -348,6 +352,41 @@ func cloneCPFReport(value *models.CPFReport) *models.CPFReport {
 		return nil
 	}
 	copy := *value
+	return &copy
+}
+
+func cloneDomainDNSReport(value *models.DomainDNSReport) *models.DomainDNSReport {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	copy.IPv4 = append([]string(nil), value.IPv4...)
+	copy.IPv6 = append([]string(nil), value.IPv6...)
+	copy.MX = append([]models.DomainMXRecord(nil), value.MX...)
+	copy.NameServers = append([]string(nil), value.NameServers...)
+	copy.TXT = append([]string(nil), value.TXT...)
+	copy.CAA = append([]string(nil), value.CAA...)
+	copy.SPF = append([]string(nil), value.SPF...)
+	copy.DMARC = append([]string(nil), value.DMARC...)
+	copy.MTASTS = append([]string(nil), value.MTASTS...)
+	copy.TLSReporting = append([]string(nil), value.TLSReporting...)
+	return &copy
+}
+
+func cloneDomainWebReport(value *models.DomainWebReport) *models.DomainWebReport {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	copy.Redirects = append([]string(nil), value.Redirects...)
+	copy.TLS.DNSNames = append([]string(nil), value.TLS.DNSNames...)
+	copy.Headers = make(map[string]string, len(value.Headers))
+	for key, headerValue := range value.Headers {
+		copy.Headers[key] = headerValue
+	}
+	copy.SecurityTXT.Values = append([]string(nil), value.SecurityTXT.Values...)
+	copy.RobotsTXT.Values = append([]string(nil), value.RobotsTXT.Values...)
+	copy.Sitemap.Values = append([]string(nil), value.Sitemap.Values...)
 	return &copy
 }
 

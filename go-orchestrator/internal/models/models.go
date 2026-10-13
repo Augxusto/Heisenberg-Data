@@ -73,10 +73,61 @@ type ModuleResult struct {
 }
 
 type DomainDNSReport struct {
-	Domain    string    `json:"domain"`
-	Resolved  bool      `json:"resolved"`
-	CNAME     string    `json:"cname,omitempty"`
-	CheckedAt time.Time `json:"checked_at"`
+	Domain       string           `json:"domain"`
+	Resolved     bool             `json:"resolved"`
+	CNAME        string           `json:"cname,omitempty"`
+	IPv4         []string         `json:"ipv4,omitempty"`
+	IPv6         []string         `json:"ipv6,omitempty"`
+	MX           []DomainMXRecord `json:"mx,omitempty"`
+	NameServers  []string         `json:"name_servers,omitempty"`
+	TXT          []string         `json:"txt,omitempty"`
+	CAA          []string         `json:"caa,omitempty"`
+	SOA          string           `json:"soa,omitempty"`
+	SPF          []string         `json:"spf,omitempty"`
+	DMARC        []string         `json:"dmarc,omitempty"`
+	MTASTS       []string         `json:"mta_sts,omitempty"`
+	TLSReporting []string         `json:"tls_reporting,omitempty"`
+	DNSSECStatus string           `json:"dnssec_status"`
+	CheckedAt    time.Time        `json:"checked_at"`
+}
+
+type DomainMXRecord struct {
+	Host       string `json:"host"`
+	Preference uint16 `json:"preference"`
+}
+
+type DomainTLSReport struct {
+	Observed  bool      `json:"observed"`
+	Version   string    `json:"version,omitempty"`
+	Issuer    string    `json:"issuer,omitempty"`
+	Subject   string    `json:"subject,omitempty"`
+	ValidFrom time.Time `json:"valid_from,omitempty"`
+	ValidTo   time.Time `json:"valid_to,omitempty"`
+	DNSNames  []string  `json:"dns_names,omitempty"`
+}
+
+type DomainPublicFile struct {
+	URL     string   `json:"url"`
+	Present bool     `json:"present"`
+	Status  int      `json:"status,omitempty"`
+	Values  []string `json:"values,omitempty"`
+}
+
+type DomainWebReport struct {
+	Domain        string            `json:"domain"`
+	Reachable     bool              `json:"reachable"`
+	FinalURL      string            `json:"final_url,omitempty"`
+	HTTPStatus    int               `json:"http_status,omitempty"`
+	Redirects     []string          `json:"redirects,omitempty"`
+	Title         string            `json:"title,omitempty"`
+	Generator     string            `json:"generator,omitempty"`
+	Headers       map[string]string `json:"headers,omitempty"`
+	TLS           DomainTLSReport   `json:"tls"`
+	SecurityTXT   DomainPublicFile  `json:"security_txt"`
+	RobotsTXT     DomainPublicFile  `json:"robots_txt"`
+	Sitemap       DomainPublicFile  `json:"sitemap"`
+	CheckedAt     time.Time         `json:"checked_at"`
+	ObservedError string            `json:"observed_error,omitempty"`
 }
 
 // Finding é um dado já normalizado e deduplicado, pronto pra entrar na correlação.
@@ -300,6 +351,8 @@ type Job struct {
 	EmailAnalysis *EmailAnalysis     `json:"email_analysis,omitempty"`
 	CPFReport     *CPFReport         `json:"cpf_report,omitempty"`
 	CNPJReport    *CNPJReport        `json:"cnpj_report,omitempty"`
+	DomainDNS     *DomainDNSReport   `json:"domain_dns,omitempty"`
+	DomainWeb     *DomainWebReport   `json:"domain_web,omitempty"`
 	Progress      JobProgress        `json:"progress"`
 	Pivots        PivotProgress      `json:"pivots"`
 	Error         string             `json:"error,omitempty"`
