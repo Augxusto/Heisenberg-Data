@@ -2,6 +2,7 @@ const searchInput = document.getElementById("searchInput");
 const searchBtn = document.getElementById("searchBtn");
 const inputHint = document.getElementById("inputHint");
 const statusLine = document.getElementById("statusLine");
+const caseContainer = document.getElementById("caseContainer");
 const resultsContainer = document.getElementById("resultsContainer");
 const personContext = document.getElementById("personContext");
 const personCity = document.getElementById("personCity");
@@ -10,6 +11,7 @@ const personOrganization = document.getElementById("personOrganization");
 const personUsernames = document.getElementById("personUsernames");
 const cpfConsent = document.getElementById("cpfConsent");
 const cpfAuthorized = document.getElementById("cpfAuthorized");
+const cpfOfficialBtn = document.getElementById("cpfOfficialBtn");
 
 // Trocar pela URL real do orquestrador em produção (ou usar variável de
 // ambiente/config injetada no build, em vez de hardcode).
@@ -18,11 +20,42 @@ const API_BASE = "http://localhost:8080";
 const POLL_INTERVAL_MS = 1500;
 const POLL_TIMEOUT_MS = 180000;
 const RESULTS_BATCH_SIZE = 8;
+const RECEITA_CPF_URL = "https://servicos.receita.fazenda.gov.br/Servicos/CPF/ConsultaSituacao/ConsultaPublica.asp";
+const CASE_SESSION_KEY = "heisenbergTemporaryCaseV1";
 
 let lastProgressSignature = "";
 let sessionApiKey = sessionStorage.getItem("heisenbergApiKey") || "";
 let candidateRenderLimit = RESULTS_BATCH_SIZE;
 let findingRenderLimit = RESULTS_BATCH_SIZE;
+let currentCase = loadTemporaryCase();
+let caseSessionAvailable = saveTemporaryCase(currentCase);
+let caseGraphVisible = false;
+let caseGraphStateFilter = "all";
+let lastCompletedJob = null;
+
+
+function loadTemporaryCase() {
+    try {
+        const stored = sessionStorage.getItem(CASE_SESSION_KEY);
+        return stored
+            ? window.HeisenbergCases.parseCase(stored)
+            : window.HeisenbergCases.createCase("Nova investigação");
+    } catch (error) {
+        console.warn("Não foi possível recuperar o caso temporário:", error);
+        return window.HeisenbergCases.createCase("Nova investigação");
+    }
+}
+
+
+function saveTemporaryCase(caseFile) {
+    try {
+        sessionStorage.setItem(CASE_SESSION_KEY, window.HeisenbergCases.serializeCase(caseFile));
+        return true;
+    } catch (error) {
+        console.warn("Não foi possível salvar o caso temporário:", error);
+        return false;
+    }
+}
 
 
 function detectInputType(value) {
@@ -189,6 +222,8 @@ searchInput.addEventListener("input", function () {
         searchInput.style.borderColor = "transparent";
         personContext.hidden = true;
         cpfConsent.hidden = true;
+        cpfOfficialBtn.hidden = true;
+        searchBtn.textContent = "Consultar";
 
         return;
     }
@@ -212,6 +247,8 @@ searchInput.addEventListener("input", function () {
 
     personContext.hidden = detected.type !== "name";
     cpfConsent.hidden = detected.type !== "cpf";
+    cpfOfficialBtn.hidden = detected.type !== "cpf" || !detected.valid;
+    searchBtn.textContent = detected.type === "cpf" ? "Validar CPF" : "Consultar";
 
 
     inputHint.textContent = detected.label;
@@ -279,6 +316,7 @@ async function performSearch() {
         const jobId = await startInvestigation(value, detected);
         const job = await pollJobUntilDone(jobId);
 
+        lastCompletedJob = job;
         renderResults(job);
         const resultCount = job.target_type === "person"
             ? (job.candidates ? job.candidates.length : 0)
@@ -402,6 +440,7 @@ function renderResults(job) {
     resultsContainer.classList.remove("is-live");
     resultsContainer.innerHTML = "";
 	appendReportExport(job);
+	renderCaseWorkspace(job);
 	appendPivotSummary(job.pivots);
 
     const usernameProfiles = getUsernameProfiles(job);
@@ -472,6 +511,601 @@ function renderResults(job) {
 }
 
 
+function renderCaseWorkspace(job) {
+
+    caseContainer.innerHTML = "";
+    const workspace = document.createElement("section");
+    workspace.className = "case-workspace";
+    workspace.setAttribute("aria-label", "Caso local");
+
+    const heading = document.createElement("div");
+    heading.className = "case-workspace-heading";
+    const title = document.createElement("label");
+    title.setAttribute("for", "caseTitle");
+    title.textContent = "Caso local";
+    const count = document.createElement("span");
+    count.textContent = currentCase.investigations.length + " investigação(ões)";
+    heading.appendChild(title);
+    heading.appendChild(count);
+
+    const titleInput = document.createElement("input");
+    titleInput.id = "caseTitle";
+    titleInput.className = "case-title-input";
+    titleInput.maxLength = 120;
+    titleInput.value = currentCase.title;
+    titleInput.setAttribute("aria-label", "Nome do caso");
+    titleInput.addEventListener("input", function () {
+        currentCase.title = titleInput.value.trim() || "Caso sem título";
+        currentCase.updated_at = new Date().toISOString();
+        caseSessionAvailable = saveTemporaryCase(currentCase);
+    });
+
+    const actions = document.createElement("div");
+    actions.className = "case-actions";
+    const alreadyAdded = !!job && currentCase.investigations.some(function (item) { return item.id === job.id; });
+    const addButton = createCaseButton(alreadyAdded ? "Atualizar no caso" : "Adicionar ao caso", function () {
+        if (!job) {
+            return;
+        }
+        const profiles = job.target_type === "email" ? getEmailProfiles(job) : [];
+        const snapshot = window.HeisenbergCases.snapshotInvestigation(job, profiles);
+        currentCase = window.HeisenbergCases.addInvestigation(currentCase, snapshot);
+        caseSessionAvailable = saveTemporaryCase(currentCase);
+        renderCaseWorkspace(job);
+        setStatus(
+            caseSessionAvailable
+                ? "Investigação adicionada e salva temporariamente nesta sessão."
+                : "Investigação adicionada, mas o navegador não permitiu o salvamento temporário. Exporte o caso para preservá-lo.",
+            !caseSessionAvailable
+        );
+    });
+    addButton.classList.add("case-action-primary");
+    addButton.disabled = !job;
+
+    const graphButton = createCaseButton(caseGraphVisible ? "Ocultar vínculos" : "Ver vínculos", function () {
+        caseGraphVisible = !caseGraphVisible;
+        renderCaseWorkspace(job);
+    });
+    graphButton.disabled = currentCase.investigations.length === 0;
+
+    const exportButton = createCaseButton("Exportar caso", function () {
+        if (currentCase.investigations.length === 0) {
+            setStatus("Adicione ao menos uma investigação antes de exportar o caso.", true);
+            return;
+        }
+        downloadCaseFile(currentCase);
+        setStatus("Caso exportado. O arquivo pode conter dados pessoais; armazene-o com cuidado.", false);
+    });
+
+    const importButton = createCaseButton("Importar", function () {
+        importCaseFile(job);
+    });
+
+    const newButton = createCaseButton("Novo", function () {
+        if (currentCase.investigations.length > 0 && !window.confirm("Descartar o caso local atual? Exporte-o antes se quiser conservar os dados.")) {
+            return;
+        }
+        currentCase = window.HeisenbergCases.createCase("Nova investigação");
+        caseSessionAvailable = saveTemporaryCase(currentCase);
+        caseGraphVisible = false;
+        caseGraphStateFilter = "all";
+        renderCaseWorkspace(job);
+        setStatus("O caso temporário foi limpo.", false);
+    });
+
+    [addButton, graphButton, exportButton, importButton, newButton].forEach(function (button) {
+        actions.appendChild(button);
+    });
+
+    const notice = document.createElement("p");
+    notice.className = "case-workspace-notice";
+    notice.textContent = caseSessionAvailable
+        ? "Salvo automaticamente nesta sessão do navegador. Ao encerrar a sessão, exporte o caso se quiser conservá-lo."
+        : "O navegador bloqueou o armazenamento temporário. Exporte o caso para não perder os dados.";
+
+    workspace.appendChild(heading);
+    workspace.appendChild(titleInput);
+    if (currentCase.investigations.length > 0) {
+        workspace.appendChild(createCaseInvestigationList(job));
+    }
+    workspace.appendChild(actions);
+    workspace.appendChild(notice);
+    caseContainer.appendChild(workspace);
+
+    if (caseGraphVisible && currentCase.investigations.length > 0) {
+        renderCaseGraph(currentCase);
+    }
+}
+
+
+function createCaseButton(label, onClick) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "case-action";
+    button.textContent = label;
+    button.addEventListener("click", onClick);
+    return button;
+}
+
+
+function createCaseInvestigationList(job) {
+    const list = document.createElement("div");
+    list.className = "case-investigation-list";
+    list.setAttribute("aria-label", "Investigações incluídas no caso");
+    currentCase.investigations.forEach(function (investigation) {
+        const row = document.createElement("div");
+        row.className = "case-investigation-row";
+        const copy = document.createElement("div");
+        copy.className = "case-investigation-copy";
+        const target = document.createElement("strong");
+        target.textContent = investigation.target;
+        const type = document.createElement("span");
+        type.textContent = caseTargetTypeLabel(investigation.target_type);
+        copy.appendChild(target);
+        copy.appendChild(type);
+
+        const removeButton = document.createElement("button");
+        removeButton.type = "button";
+        removeButton.className = "case-investigation-remove";
+        removeButton.textContent = "Remover";
+        removeButton.setAttribute("aria-label", "Remover " + investigation.target + " do caso");
+        removeButton.addEventListener("click", function () {
+            if (!window.confirm("Remover esta investigação do caso local?")) {
+                return;
+            }
+            currentCase = window.HeisenbergCases.removeInvestigation(currentCase, investigation.id);
+            caseSessionAvailable = saveTemporaryCase(currentCase);
+            if (currentCase.investigations.length === 0) {
+                caseGraphVisible = false;
+            }
+            renderCaseWorkspace(job);
+            setStatus("Investigação removida do caso local.", false);
+        });
+        row.appendChild(copy);
+        row.appendChild(removeButton);
+        list.appendChild(row);
+    });
+    return list;
+}
+
+
+function caseTargetTypeLabel(type) {
+    return {
+        cpf: "CPF",
+        cnpj: "CNPJ",
+        email: "Email",
+        person: "Pessoa",
+        username: "Username",
+        domain: "Domínio",
+        url: "URL"
+    }[type] || "Investigação";
+}
+
+
+function downloadCaseFile(caseFile) {
+    const content = window.HeisenbergCases.serializeCase(caseFile);
+    const blob = new Blob([content], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const safeName = (caseFile.title || "caso-heisenberg")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-zA-Z0-9_-]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .toLowerCase() || "caso-heisenberg";
+    link.href = url;
+    link.download = safeName + ".heisenberg.json";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(function () { URL.revokeObjectURL(url); }, 1_000);
+}
+
+
+function importCaseFile(job) {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".json,.heisenberg.json,application/json";
+    input.addEventListener("change", async function () {
+        const file = input.files && input.files[0];
+        if (!file) {
+            return;
+        }
+        try {
+            currentCase = window.HeisenbergCases.parseCase(await file.text());
+            caseSessionAvailable = saveTemporaryCase(currentCase);
+            caseGraphVisible = true;
+            caseGraphStateFilter = "all";
+            renderCaseWorkspace(job);
+            setStatus(
+                "Caso importado com " + currentCase.investigations.length + " investigação(ões)" +
+                (caseSessionAvailable ? " e salvo nesta sessão." : ". Exporte-o para preservar os dados."),
+                !caseSessionAvailable
+            );
+        } catch (error) {
+            setStatus("Erro ao importar: " + error.message, true);
+        }
+    });
+    input.click();
+}
+
+
+function renderCaseGraph(caseFile) {
+    const completeGraph = window.HeisenbergCases.buildGraph(caseFile);
+    const graph = window.HeisenbergCases.filterGraph(completeGraph, caseGraphStateFilter);
+    const nodeById = new Map(graph.nodes.map(function (node) { return [node.id, node]; }));
+    const section = document.createElement("section");
+    section.className = "case-graph";
+
+    const heading = document.createElement("div");
+    heading.className = "case-graph-heading";
+    const headingCopy = document.createElement("div");
+    const title = document.createElement("strong");
+    title.textContent = "Mapa de relações";
+    const summary = document.createElement("span");
+    summary.textContent = graph.nodes.length + " itens conectados por " + graph.edges.length + " relações" +
+        (caseGraphStateFilter === "all" ? "" : " neste filtro");
+    headingCopy.appendChild(title);
+    headingCopy.appendChild(summary);
+
+    const viewSwitch = document.createElement("div");
+    viewSwitch.className = "graph-view-switch";
+    const mapButton = createGraphViewButton("Mapa", true);
+    const listButton = createGraphViewButton("Lista", false);
+    viewSwitch.appendChild(mapButton);
+    viewSwitch.appendChild(listButton);
+
+    const headingActions = document.createElement("div");
+    headingActions.className = "graph-heading-actions";
+    const filterSelect = document.createElement("select");
+    filterSelect.className = "graph-filter-select";
+    filterSelect.setAttribute("aria-label", "Filtrar relações por estado");
+    [
+        ["all", "Todas"],
+        ["verified", "Verificadas"],
+        ["observed", "Observadas"],
+        ["derived", "Derivadas"],
+        ["contradicted", "Contraditórias"]
+    ].forEach(function (entry) {
+        const option = document.createElement("option");
+        option.value = entry[0];
+        option.textContent = entry[1];
+        option.selected = entry[0] === caseGraphStateFilter;
+        filterSelect.appendChild(option);
+    });
+    filterSelect.addEventListener("change", function () {
+        caseGraphStateFilter = filterSelect.value;
+        renderCaseWorkspace(lastCompletedJob);
+    });
+    const saveGraphButton = document.createElement("button");
+    saveGraphButton.type = "button";
+    saveGraphButton.className = "graph-save-button";
+    saveGraphButton.textContent = "Salvar mapa";
+    saveGraphButton.disabled = graph.nodes.length === 0;
+    headingActions.appendChild(filterSelect);
+    headingActions.appendChild(viewSwitch);
+    headingActions.appendChild(saveGraphButton);
+    heading.appendChild(headingCopy);
+    heading.appendChild(headingActions);
+    section.appendChild(heading);
+
+    const legend = document.createElement("div");
+    legend.className = "graph-legend";
+    [
+        ["verified", "Verificado"],
+        ["observed", "Observado"],
+        ["derived", "Derivado"],
+        ["contradicted", "Contraditório"]
+    ].forEach(function (entry) {
+        const item = document.createElement("span");
+        const marker = document.createElement("i");
+        marker.className = "graph-legend-marker graph-legend-" + entry[0];
+        item.appendChild(marker);
+        item.appendChild(document.createTextNode(entry[1]));
+        legend.appendChild(item);
+    });
+    section.appendChild(legend);
+
+    if (graph.nodes.length === 0) {
+        const empty = document.createElement("p");
+        empty.className = "graph-empty";
+        empty.textContent = "Nenhuma relação corresponde ao filtro selecionado.";
+        section.appendChild(empty);
+        caseContainer.appendChild(section);
+        return;
+    }
+
+    const mapPanel = document.createElement("div");
+    mapPanel.className = "graph-map-panel";
+    const viewport = document.createElement("div");
+    viewport.className = "case-graph-viewport";
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const layout = window.HeisenbergGraphView.layoutGraph(graph);
+    svg.setAttribute("viewBox", "0 0 1040 " + layout.height);
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", "Mapa de relações do caso " + caseFile.title);
+    saveGraphButton.addEventListener("click", function () {
+        downloadGraphSVG(svg, caseFile.title);
+    });
+
+    const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
+    const pattern = document.createElementNS("http://www.w3.org/2000/svg", "pattern");
+    pattern.setAttribute("id", "graphDotPattern");
+    pattern.setAttribute("width", "22");
+    pattern.setAttribute("height", "22");
+    pattern.setAttribute("patternUnits", "userSpaceOnUse");
+    const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    dot.setAttribute("cx", "1");
+    dot.setAttribute("cy", "1");
+    dot.setAttribute("r", "1");
+    dot.setAttribute("class", "graph-grid-dot");
+    pattern.appendChild(dot);
+    defs.appendChild(pattern);
+    svg.appendChild(defs);
+    const background = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    background.setAttribute("width", "1040");
+    background.setAttribute("height", String(layout.height));
+    background.setAttribute("fill", "url(#graphDotPattern)");
+    svg.appendChild(background);
+
+    graph.edges.forEach(function (edge) {
+        const from = layout.positions.get(edge.from);
+        const to = layout.positions.get(edge.to);
+        if (!from || !to) {
+            return;
+        }
+        const line = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        const middle = (from.x + to.x) / 2;
+        line.setAttribute("d", "M " + (from.x + 132) + " " + from.y + " C " + middle + " " + from.y + ", " + middle + " " + to.y + ", " + (to.x - 132) + " " + to.y);
+        line.setAttribute("class", "graph-edge graph-edge-" + edge.state);
+        svg.appendChild(line);
+
+        const endDot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        endDot.setAttribute("cx", String(to.x - 132));
+        endDot.setAttribute("cy", String(to.y));
+        endDot.setAttribute("r", "3");
+        endDot.setAttribute("class", "graph-edge-end graph-edge-end-" + edge.state);
+        svg.appendChild(endDot);
+
+        const labelWidth = Math.max(62, Math.min(138, edge.label.length * 6.2 + 18));
+        const labelY = (from.y + to.y) / 2;
+        const labelGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        labelGroup.setAttribute("class", "graph-edge-label");
+        const labelBackground = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        labelBackground.setAttribute("x", String(middle - labelWidth / 2));
+        labelBackground.setAttribute("y", String(labelY - 9));
+        labelBackground.setAttribute("width", String(labelWidth));
+        labelBackground.setAttribute("height", "18");
+        labelBackground.setAttribute("rx", "9");
+        const labelText = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        labelText.setAttribute("x", String(middle));
+        labelText.setAttribute("y", String(labelY + 3));
+        labelText.setAttribute("text-anchor", "middle");
+        labelText.textContent = window.HeisenbergGraphView.truncate(edge.label, 20);
+        labelGroup.appendChild(labelBackground);
+        labelGroup.appendChild(labelText);
+        svg.appendChild(labelGroup);
+    });
+
+    const detailPanel = document.createElement("div");
+    detailPanel.className = "graph-detail-panel";
+    detailPanel.setAttribute("aria-live", "polite");
+    updateGraphDetail(detailPanel, null);
+
+    graph.nodes.forEach(function (node) {
+        const position = layout.positions.get(node.id);
+        const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        group.setAttribute("class", "graph-node graph-node-" + node.kind);
+        group.setAttribute("role", "button");
+        group.setAttribute("tabindex", "0");
+        group.setAttribute("aria-label", node.label + (node.detail ? ", " + node.detail : ""));
+        const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        rect.setAttribute("x", position.x - 132);
+        rect.setAttribute("y", position.y - 32);
+        rect.setAttribute("width", "264");
+        rect.setAttribute("height", "64");
+        rect.setAttribute("rx", "7");
+        const accent = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        accent.setAttribute("x", position.x - 132);
+        accent.setAttribute("y", position.y - 32);
+        accent.setAttribute("width", "4");
+        accent.setAttribute("height", "64");
+        accent.setAttribute("rx", "2");
+        accent.setAttribute("class", "graph-node-accent");
+        const icon = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        icon.setAttribute("cx", position.x - 105);
+        icon.setAttribute("cy", position.y);
+        icon.setAttribute("r", "14");
+        icon.setAttribute("class", "graph-node-icon");
+        const iconText = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        iconText.setAttribute("x", position.x - 105);
+        iconText.setAttribute("y", position.y + 4);
+        iconText.setAttribute("text-anchor", "middle");
+        iconText.setAttribute("class", "graph-node-icon-text");
+        iconText.textContent = window.HeisenbergGraphView.nodeInitial(node);
+        const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        label.setAttribute("x", position.x - 80);
+        label.setAttribute("y", position.y - 5);
+        label.setAttribute("class", "graph-node-label");
+        label.textContent = window.HeisenbergGraphView.truncate(node.label, 30);
+        const detail = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        detail.setAttribute("x", position.x - 80);
+        detail.setAttribute("y", position.y + 14);
+        detail.setAttribute("class", "graph-node-detail");
+        detail.textContent = window.HeisenbergGraphView.truncate(node.detail || window.HeisenbergGraphView.kindLabel(node.kind), 34);
+        const tooltip = document.createElementNS("http://www.w3.org/2000/svg", "title");
+        tooltip.textContent = node.label + (node.detail ? " — " + node.detail : "");
+        group.appendChild(rect);
+        group.appendChild(accent);
+        group.appendChild(icon);
+        group.appendChild(iconText);
+        group.appendChild(label);
+        group.appendChild(detail);
+        group.appendChild(tooltip);
+        const selectNode = function () {
+            svg.querySelectorAll(".graph-node-selected").forEach(function (selected) {
+                selected.classList.remove("graph-node-selected");
+            });
+            group.classList.add("graph-node-selected");
+            updateGraphDetail(detailPanel, node);
+        };
+        group.addEventListener("click", selectNode);
+        group.addEventListener("keydown", function (event) {
+            if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                selectNode();
+            }
+        });
+        svg.appendChild(group);
+    });
+
+    viewport.appendChild(svg);
+    mapPanel.appendChild(viewport);
+    mapPanel.appendChild(detailPanel);
+    section.appendChild(mapPanel);
+
+    const listPanel = document.createElement("div");
+    listPanel.className = "graph-list-panel";
+    listPanel.hidden = true;
+    graph.edges.forEach(function (edge) {
+        const from = nodeById.get(edge.from);
+        const to = nodeById.get(edge.to);
+        if (!from || !to) {
+            return;
+        }
+        const row = document.createElement("div");
+        row.className = "graph-relation-row";
+        const relation = document.createElement("div");
+        relation.className = "graph-relation-copy";
+        const relationTitle = document.createElement("strong");
+        relationTitle.textContent = from.label + " → " + to.label;
+        const relationMeta = document.createElement("span");
+        relationMeta.textContent = edge.label;
+        relation.appendChild(relationTitle);
+        relation.appendChild(relationMeta);
+        const state = document.createElement("span");
+        state.className = "graph-state graph-state-" + edge.state;
+        state.textContent = window.HeisenbergGraphView.stateLabel(edge.state);
+        row.appendChild(relation);
+        row.appendChild(state);
+        listPanel.appendChild(row);
+    });
+    section.appendChild(listPanel);
+
+    mapButton.addEventListener("click", function () {
+        mapPanel.hidden = false;
+        legend.hidden = false;
+        listPanel.hidden = true;
+        setGraphViewButtons(mapButton, listButton);
+    });
+    listButton.addEventListener("click", function () {
+        mapPanel.hidden = true;
+        legend.hidden = true;
+        listPanel.hidden = false;
+        setGraphViewButtons(listButton, mapButton);
+    });
+    caseContainer.appendChild(section);
+}
+
+
+function createGraphViewButton(label, active) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "graph-view-button" + (active ? " active" : "");
+    button.textContent = label;
+    button.setAttribute("aria-pressed", String(active));
+    return button;
+}
+
+
+function setGraphViewButtons(active, inactive) {
+    active.classList.add("active");
+    active.setAttribute("aria-pressed", "true");
+    inactive.classList.remove("active");
+    inactive.setAttribute("aria-pressed", "false");
+}
+
+
+function updateGraphDetail(container, node) {
+    container.innerHTML = "";
+    const label = document.createElement("strong");
+    const detail = document.createElement("span");
+    if (!node) {
+        label.textContent = "Detalhes do vínculo";
+        detail.textContent = "Selecione um item no mapa para ver sua classificação e origem.";
+    } else {
+        label.textContent = node.label;
+        detail.textContent = window.HeisenbergGraphView.kindLabel(node.kind) + (node.detail ? " · " + node.detail : "");
+    }
+    container.appendChild(label);
+    container.appendChild(detail);
+    const sourceURL = node ? safeGraphURL(node.url) : "";
+    if (sourceURL) {
+        const link = document.createElement("a");
+        link.className = "graph-detail-link";
+        link.href = sourceURL;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = "Abrir fonte ↗";
+        container.appendChild(link);
+    }
+}
+
+
+function safeGraphURL(value) {
+    try {
+        const url = new URL(String(value || ""));
+        return url.protocol === "http:" || url.protocol === "https:" ? url.href : "";
+    } catch (error) {
+        return "";
+    }
+}
+
+
+function downloadGraphSVG(svg, title) {
+    const clone = svg.cloneNode(true);
+    clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    const style = document.createElementNS("http://www.w3.org/2000/svg", "style");
+    style.textContent = [
+        ".graph-grid-dot{fill:#273238;opacity:.58}",
+        ".graph-edge{fill:none;stroke:#58666d;stroke-width:1.15}",
+        ".graph-edge-verified,.graph-edge-corroborated{stroke:#619073}",
+        ".graph-edge-derived{stroke:#6c8295;stroke-dasharray:3 3}",
+        ".graph-edge-contradicted{stroke:#a66464;stroke-dasharray:5 4}",
+        ".graph-edge-end{fill:#58666d}",
+        ".graph-edge-label rect{fill:#10191e;stroke:#303d43}",
+        ".graph-edge-label text{fill:#87959b;font:10px Arial,sans-serif}",
+        ".graph-node>rect:first-child{fill:#111a20;stroke:#39464d}",
+        ".graph-node-accent{fill:#64757c;stroke:none}",
+        ".graph-node-target .graph-node-accent{fill:#68a0ac}",
+        ".graph-node-source .graph-node-accent{fill:#77838e}",
+        ".graph-node-status .graph-node-accent{fill:#67a078}",
+        ".graph-node-icon{fill:#202c32;stroke:#46565e}",
+        ".graph-node-icon-text{fill:#e0e6e8;font:700 10px Arial,sans-serif}",
+        ".graph-node-label{fill:#e1e6e8;font:600 11.5px Arial,sans-serif}",
+        ".graph-node-detail{fill:#7f8e95;font:9.5px Arial,sans-serif}"
+    ].join("");
+    clone.insertBefore(style, clone.firstChild);
+    const content = new XMLSerializer().serializeToString(clone);
+    const blob = new Blob([content], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const safeName = String(title || "mapa-de-relacoes")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-zA-Z0-9_-]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .toLowerCase() || "mapa-de-relacoes";
+    link.href = url;
+    link.download = safeName + "-vinculos.svg";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(function () { URL.revokeObjectURL(url); }, 1_000);
+    setStatus("Mapa de vínculos salvo em SVG.", false);
+}
+
+
 function appendPivotSummary(pivots) {
 
     if (!pivots || (pivots.scheduled === 0 && pivots.skipped_duplicate === 0 && pivots.skipped_budget === 0 && pivots.skipped_depth === 0)) {
@@ -517,40 +1151,25 @@ function appendReportExport(job) {
     const copy = document.createElement("div");
     copy.className = "report-export-copy";
     const heading = document.createElement("strong");
-    heading.textContent = "Exportar relatório";
+    heading.textContent = "Relatório";
     const description = document.createElement("span");
-    description.textContent = "Resumo para leitura rápida ou técnico com evidências, módulos e linha do tempo.";
+    description.textContent = "Visual para leitura simples ou técnico com todas as evidências.";
     copy.appendChild(heading);
     copy.appendChild(description);
 
     const controls = document.createElement("div");
     controls.className = "report-export-controls";
-    const label = document.createElement("label");
-    label.textContent = "Conteúdo";
-    const view = document.createElement("select");
-    view.setAttribute("aria-label", "Conteúdo do relatório");
     [
-        ["summary", "Resumo"],
-        ["technical", "Técnico"]
-    ].forEach(function (entry) {
-        const option = document.createElement("option");
-        option.value = entry[0];
-        option.textContent = entry[1];
-        view.appendChild(option);
-    });
-    label.appendChild(view);
-    controls.appendChild(label);
-
-    [
-        ["json", "Baixar JSON"],
-        ["pdf", "Baixar PDF"]
+        ["pdf", "visual", "PDF visual"],
+        ["pdf", "technical", "PDF técnico"],
+        ["json", "technical", "JSON técnico"]
     ].forEach(function (entry) {
         const button = document.createElement("button");
         button.type = "button";
         button.className = "report-export-button";
-        button.textContent = entry[1];
+        button.textContent = entry[2];
         button.addEventListener("click", function () {
-            downloadReport(job.id, entry[0], view.value, button, message);
+            downloadReport(job.id, entry[0], entry[1], button, message);
         });
         controls.appendChild(button);
     });
@@ -655,25 +1274,25 @@ function renderCPFReport(report) {
     card.className = "result-card breach-summary clear";
     const heading = document.createElement("div");
     heading.className = "result-source";
-    heading.textContent = "CPF com dígitos verificadores válidos";
+    heading.textContent = "Validação matemática concluída";
     card.appendChild(heading);
 
     const metrics = document.createElement("div");
     metrics.className = "breach-metrics";
     appendBreachMetric(metrics, "CPF", report.masked_cpf);
-    appendBreachMetric(metrics, "Validação", "Local");
-    appendBreachMetric(metrics, "Consulta externa", report.network_use ? "Sim" : "Não");
+    appendBreachMetric(metrics, "Dígitos verificadores", "Válidos");
+    appendBreachMetric(metrics, "Identidade do titular", "Não confirmada");
     card.appendChild(metrics);
 
     const detail = document.createElement("p");
     detail.className = "breach-message";
-    detail.textContent = report.message;
+    detail.textContent = "O número tem formato e dígitos verificadores válidos. Nenhuma base externa foi consultada.";
     card.appendChild(detail);
     resultsContainer.appendChild(card);
 
     const privacy = document.createElement("div");
     privacy.className = "breach-disclaimer";
-    privacy.textContent = "A validade matemática não confirma existência, situação cadastral nem identidade. O número completo não foi incluído no relatório.";
+    privacy.textContent = "Isso não confirma que o CPF exista ou esteja regular. Para conferir a situação cadastral, use “Verificar na Receita” e conclua a consulta no site oficial.";
     resultsContainer.appendChild(privacy);
 }
 
@@ -1522,14 +2141,15 @@ function renderUsernameSummary(profiles) {
 function setSearching(isSearching, label) {
 
     searchBtn.disabled = isSearching;
+    cpfOfficialBtn.disabled = isSearching;
+
+    const idleLabel = detectInputType(searchInput.value).type === "cpf"
+        ? "Validar CPF"
+        : "Consultar";
 
     searchBtn.textContent = isSearching
         ? "Consultando " + (label || "") + "..."
-        : "Consultar";
-
-    searchBtn.style.background = isSearching
-        ? "var(--chemical-green)"
-        : "var(--crystal-blue)";
+        : idleLabel;
 }
 
 
@@ -1589,6 +2209,29 @@ searchBtn.addEventListener(
 );
 
 
+cpfOfficialBtn.addEventListener(
+    "click",
+    function () {
+        const detected = detectInputType(searchInput.value);
+
+        if (detected.type !== "cpf" || !detected.valid) {
+            setStatus("Informe um CPF com dígitos verificadores válidos antes de abrir a consulta oficial.", true);
+            searchInput.focus();
+            return;
+        }
+
+        if (!cpfAuthorized.checked) {
+            setStatus("Confirme que você tem autorização para consultar este CPF.", true);
+            cpfAuthorized.focus();
+            return;
+        }
+
+        window.open(RECEITA_CPF_URL, "_blank", "noopener,noreferrer");
+        setStatus("Consulta oficial aberta em outra aba. Informe o CPF e a data de nascimento diretamente no site da Receita.", false);
+    }
+);
+
+
 searchInput.addEventListener(
     "keydown",
     function (event) {
@@ -1599,3 +2242,6 @@ searchInput.addEventListener(
 
     }
 );
+
+
+renderCaseWorkspace(lastCompletedJob);

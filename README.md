@@ -134,13 +134,25 @@ O XposedOrNot recebe o email completo na URL. Use essa consulta somente para ema
 
 ### Relatórios exportáveis
 
-- Gera relatórios JSON versionados e PDFs prontos para leitura nas modalidades `summary` e `technical`.
-- O resumo limita os achados exibidos e apresenta totais, fontes e avisos essenciais.
+- Gera relatórios JSON versionados e dois PDFs distintos: `visual` e `technical`.
+- O PDF visual usa linguagem simples, conclusão destacada, métricas, principais resultados e avisos essenciais para leitores não técnicos.
 - O relatório técnico inclui evidências, candidatos, estado dos módulos, linha do tempo e links das fontes.
 - Cada achado recebe uma faixa de confiança legível e, quando necessário, um aviso específico sobre a limitação do sinal.
 - Os payloads brutos retornados pelas APIs externas não entram no arquivo exportado.
 - O PDF usa cabeçalho, métricas, seções legíveis, paginação e links clicáveis para as fontes públicas.
 - A interface permite escolher resumo ou relatório técnico e baixar JSON ou PDF sem expor a API key na URL.
+
+### Casos locais e grafo de vínculos
+
+- Permite reunir várias investigações em um caso temporário salvo no `sessionStorage` do navegador, sem cookies enviados ao servidor.
+- O caso sobrevive a recarregamentos da página durante a mesma sessão e é removido quando a sessão do navegador termina.
+- Exporta e reabre casos em JSON versionado, sem exigir banco de dados ou conta de usuário.
+- Não inclui respostas brutas das fontes no arquivo do caso e mantém CPFs exclusivamente mascarados.
+- Trata arquivos importados como não confiáveis, limita o volume de registros e normaliza os campos antes da exibição.
+- Monta um grafo local a partir de achados, candidatos, perfis, organizações e domínios já presentes nas evidências.
+- Diferencia relações verificadas, derivadas e contraditórias sem transformar correlação em confirmação automática de identidade.
+- Permite remover investigações individualmente do caso e filtrar relações por estado de evidência.
+- Exibe o endereço da fonte pública quando ele existe e exporta o mapa filtrado em SVG.
 
 ## Fontes e APIs
 
@@ -351,6 +363,7 @@ go test ./...
 
 ```bash
 node --check script.js
+node --test case-graph.test.js case-graph-view.test.js
 docker compose config --quiet
 docker compose build orchestrator
 ```

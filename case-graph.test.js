@@ -1,0 +1,133 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const cases = require("./case-graph.js");
+
+test("CPF completo nunca entra no snapshot", function () {
+    const snapshot = cases.snapshotInvestigation({
+        id: "job-cpf",
+        target_type: "cpf",
+        target: "529.982.247-25",
+        cpf_report: { valid: true, masked_cpf: "***.***.***-25" }
+    });
+    assert.equal(snapshot.target, "***.***.***-25");
+    assert.equal(JSON.stringify(snapshot).includes("529.982.247-25"), false);
+});
+
+test("adicionar a mesma investigação atualiza em vez de duplicar", function () {
+    let caseFile = cases.createCase("Teste");
+    const first = { id: "job-1", target_type: "domain", target: "example.com" };
+    caseFile = cases.addInvestigation(caseFile, cases.snapshotInvestigation(first));
+    caseFile = cases.addInvestigation(caseFile, cases.snapshotInvestigation(first));
+    assert.equal(caseFile.investigations.length, 1);
+});
+
+test("exportação e importação preservam o caso", function () {
+    let caseFile = cases.createCase("Caso exportável");
+    caseFile = cases.addInvestigation(caseFile, cases.snapshotInvestigation({
+        id: "job-2",
+        target_type: "username",
+        target: "@exemplo",
+        findings: [{ type: "profile_url", value: "https://example.com/exemplo", sources: ["Example"], confidence: 0.8 }]
+    }));
+    const restored = cases.parseCase(cases.serializeCase(caseFile));
+    assert.equal(restored.title, "Caso exportável");
+    assert.equal(restored.investigations.length, 1);
+});
+
+test("grafo cria vínculos verificáveis sem inventar identidade", function () {
+    let caseFile = cases.createCase("Empresa");
+    caseFile = cases.addInvestigation(caseFile, cases.snapshotInvestigation({
+        id: "job-3",
+        target_type: "cnpj",
+        target: "00.000.000/0001-00",
+        cnpj_report: {
+            status: "found",
+            formatted_cnpj: "00.000.000/0001-00",
+            trade_name: "Empresa Exemplo",
+            registration_status: "ATIVA",
+            institutional_domain: "example.com"
+        }
+    }));
+    const graph = cases.buildGraph(caseFile);
+    assert.ok(graph.nodes.some(function (node) { return node.label === "Empresa Exemplo"; }));
+    assert.ok(graph.nodes.some(function (node) { return node.label === "example.com"; }));
+    assert.ok(graph.edges.some(function (edge) { return edge.label === "cadastro empresarial"; }));
+});
+
+test("arquivo incompatível é rejeitado", function () {
+    assert.throws(function () {
+        cases.parseCase('{"schema":"outro/v1","investigations":[]}');
+    }, /compatível/);
+});
+
+test("importação remascara CPF editado manualmente", function () {
+    const restored = cases.parseCase(JSON.stringify({
+        schema: cases.SCHEMA,
+        id: "case-importado",
+        title: "Importado",
+        investigations: [{
+            id: "cpf-importado",
+            target_type: "cpf",
+            target: "529.982.247-25",
+            cpf: { valid: true, masked_cpf: "***.***.***-25" }
+        }]
+    }));
+    assert.equal(restored.investigations[0].target, "***.***.***-25");
+    assert.equal(JSON.stringify(restored).includes("529.982.247-25"), false);
+});
+
+test("fluxo do caso permite adicionar, exportar, reabrir e remover", function () {
+    let caseFile = cases.createCase("Fluxo principal");
+    caseFile = cases.addInvestigation(caseFile, cases.snapshotInvestigation({
+        id: "job-fluxo",
+        target_type: "username",
+        target: "@exemplo",
+        findings: [{
+            type: "profile_url",
+            value: "https://example.com/exemplo",
+            sources: ["Example"],
+            confidence: 0.8,
+            state: "observed"
+        }]
+    }));
+    const restored = cases.parseCase(cases.serializeCase(caseFile));
+    assert.equal(restored.investigations.length, 1);
+    const empty = cases.removeInvestigation(restored, "job-fluxo");
+    assert.equal(empty.investigations.length, 0);
+});
+
+test("filtro do grafo mantém somente relações e nós do estado escolhido", function () {
+    const graph = {
+        nodes: [
+            { id: "a", label: "A" },
+            { id: "b", label: "B" },
+            { id: "c", label: "C" }
+        ],
+        edges: [
+            { from: "a", to: "b", state: "verified" },
+            { from: "a", to: "c", state: "derived" }
+        ]
+    };
+    const filtered = cases.filterGraph(graph, "verified");
+    assert.deepEqual(filtered.edges, [graph.edges[0]]);
+    assert.deepEqual(filtered.nodes.map(function (node) { return node.id; }), ["a", "b"]);
+});
+
+test("fonte pública conserva apenas URL navegável no grafo", function () {
+    let caseFile = cases.createCase("Fonte");
+    caseFile = cases.addInvestigation(caseFile, cases.snapshotInvestigation({
+        id: "job-source",
+        target_type: "person",
+        target: "Pessoa Exemplo",
+        candidates: [{
+            id: "candidate-1",
+            display_name: "Pessoa Exemplo",
+            score: 0.7,
+            evidence: [{ source: "Example", title: "Perfil público", url: "https://example.com/perfil" }]
+        }]
+    }));
+    const source = cases.buildGraph(caseFile).nodes.find(function (node) {
+        return node.kind === "source";
+    });
+    assert.equal(source.url, "https://example.com/perfil");
+});
