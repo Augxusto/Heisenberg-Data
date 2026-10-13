@@ -484,7 +484,7 @@ function renderResults(job) {
     }
 
     if (job.target_type === "domain") {
-        renderDomainReport(job.domain_dns, job.domain_web, job.domain_rdap, job.domain_network, job.findings || []);
+        renderDomainReport(job.domain_dns, job.domain_web, job.domain_rdap, job.domain_network, job.domain_history, job.findings || []);
         return;
     }
 
@@ -663,7 +663,7 @@ function renderCaseWorkspace(job) {
 }
 
 
-function renderDomainReport(dns, web, registration, network, findings) {
+function renderDomainReport(dns, web, registration, network, history, findings) {
 
     const tabs = document.createElement("div");
     tabs.className = "result-tabs";
@@ -674,6 +674,7 @@ function renderDomainReport(dns, web, registration, network, findings) {
         ["Registro e rede", "domain-network-panel"],
         ["Web e TLS", "domain-web-panel"],
         ["Arquivos públicos", "domain-files-panel"],
+        ["Histórico (" + (history && history.urls ? history.urls.length : 0) + ")", "domain-history-panel"],
         ["Hosts relacionados (" + findings.filter(function (item) { return item.type === "subdomain"; }).length + ")", "domain-hosts-panel"]
     ];
     const items = panelSpecs.map(function (spec, index) {
@@ -697,18 +698,19 @@ function renderDomainReport(dns, web, registration, network, findings) {
         tabs.appendChild(item.button);
     });
 
-    renderDomainOverview(items[0].panel, dns, web, registration, network);
+    renderDomainOverview(items[0].panel, dns, web, registration, network, history);
     renderDomainDNS(items[1].panel, dns);
     renderDomainRegistrationNetwork(items[2].panel, registration, network);
     renderDomainWeb(items[3].panel, web);
     renderDomainPublicFiles(items[4].panel, web);
-    renderDomainHosts(items[5].panel, findings);
+    renderDomainHistory(items[5].panel, history);
+    renderDomainHosts(items[6].panel, findings);
     resultsContainer.appendChild(tabs);
     items.forEach(function (item) { resultsContainer.appendChild(item.panel); });
 }
 
 
-function renderDomainOverview(container, dns, web, registration, network) {
+function renderDomainOverview(container, dns, web, registration, network, history) {
 
     const card = document.createElement("article");
     card.className = "result-card domain-overview";
@@ -726,6 +728,7 @@ function renderDomainOverview(container, dns, web, registration, network) {
     appendBreachMetric(metrics, "Email", dns && dns.mx && dns.mx.length ? dns.mx.length + " MX" : "sem MX observado");
     appendBreachMetric(metrics, "Registro", registration && registration.found ? (registration.registrar || "RDAP localizado") : "não observado");
     appendBreachMetric(metrics, "Rede", network && network.asns && network.asns.length ? network.asns.map(function (item) { return "AS" + item.number; }).join(", ") : "sem ASN observado");
+    appendBreachMetric(metrics, "Arquivo", history && history.urls && history.urls.length ? history.urls.length + " URLs" : "sem observação");
     card.appendChild(metrics);
     const note = document.createElement("p");
     note.className = "breach-message";
@@ -854,6 +857,71 @@ function renderDomainPublicFiles(container, web) {
 }
 
 
+function renderDomainHistory(container, history) {
+
+    if (!history) {
+        appendDomainEmpty(container, "A consulta aos arquivos públicos não retornou um relatório.");
+        return;
+    }
+    const sourceCounts = history.source_counts || {};
+    appendDomainSection(container, "Cobertura dos índices", [
+        ["Primeira na amostra", formatDomainDate(history.first_seen)],
+        ["Última na amostra", formatDomainDate(history.last_seen)],
+        ["Wayback Machine", sourceCounts["Wayback Machine"] ? sourceCounts["Wayback Machine"] + " registros na amostra" : "não observado"],
+        ["Common Crawl", sourceCounts["Common Crawl"] ? sourceCounts["Common Crawl"] + " registros na amostra" : "não observado"],
+        ["Hosts históricos", (history.historical_hosts || []).join("\n")]
+    ]);
+
+    const notice = document.createElement("p");
+    notice.className = "domain-history-notice";
+    notice.textContent = "índice de arquivo · não confirma disponibilidade atual";
+    container.appendChild(notice);
+
+    const urls = history.urls || [];
+    if (!urls.length) {
+        appendDomainEmpty(container, "Nenhuma URL histórica foi observada na amostra consultada.");
+    } else {
+        const list = document.createElement("ol");
+        list.className = "domain-history-list";
+        urls.forEach(function (item) {
+            const row = document.createElement("li");
+            const header = document.createElement("div");
+            header.className = "domain-history-row-head";
+            const dates = document.createElement("span");
+            dates.className = "domain-history-dates";
+            dates.textContent = shortDomainDate(item.first_seen) + " → " + shortDomainDate(item.last_seen);
+            const sources = document.createElement("span");
+            sources.className = "domain-history-sources";
+            sources.textContent = (item.sources || []).join(" + ") || "arquivo público";
+            header.appendChild(dates);
+            header.appendChild(sources);
+
+            const value = item.archive_url ? document.createElement("a") : document.createElement("span");
+            value.className = "domain-history-url";
+            value.textContent = item.url;
+            if (item.archive_url) {
+                value.href = item.archive_url;
+                value.target = "_blank";
+                value.rel = "noopener noreferrer";
+                value.setAttribute("aria-label", "Abrir captura arquivada de " + item.url);
+            }
+            const meta = document.createElement("span");
+            meta.className = "domain-history-meta";
+            meta.textContent = [item.mime_type, item.status_code ? "HTTP " + item.status_code : "", item.captures > 1 ? item.captures + " observações" : "1 observação"].filter(Boolean).join(" · ");
+            row.appendChild(header);
+            row.appendChild(value);
+            row.appendChild(meta);
+            list.appendChild(row);
+        });
+        container.appendChild(list);
+    }
+
+    if (history.observed_errors && history.observed_errors.length) {
+        appendDomainSection(container, "Falhas parciais", [["Fontes", history.observed_errors.join("\n")]]);
+    }
+}
+
+
 function renderDomainHosts(container, findings) {
 
     const hosts = findings.filter(function (item) { return item.type === "subdomain"; });
@@ -932,6 +1000,14 @@ function formatDomainDate(value) {
     if (!value || String(value).startsWith("0001-")) return "";
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString("pt-BR");
+}
+
+
+function shortDomainDate(value) {
+
+    if (!value || String(value).startsWith("0001-")) return "—";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString("pt-BR");
 }
 
 

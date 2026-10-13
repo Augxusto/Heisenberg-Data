@@ -3504,6 +3504,60 @@ body.has-results .logo-container {
     font: 400 0.68rem 'IBM Plex Mono', monospace;
 }
 
+.domain-history-notice {
+    margin: 0.8rem 0 0.35rem;
+    color: #8a989e;
+    font: 400 0.64rem 'IBM Plex Mono', monospace;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+
+.domain-history-list {
+    margin: 0;
+    padding: 0;
+    border-top: 1px solid #202e35;
+    list-style: none;
+}
+
+.domain-history-list li {
+    display: grid;
+    padding: 0.75rem 0;
+    gap: 0.3rem;
+    border-bottom: 1px solid #17262d;
+}
+
+.domain-history-row-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.domain-history-dates,
+.domain-history-sources,
+.domain-history-meta {
+    color: #667880;
+    font: 400 0.62rem 'IBM Plex Mono', monospace;
+}
+
+.domain-history-sources {
+    color: #91a598;
+    text-align: right;
+}
+
+.domain-history-url {
+    color: #bdcbd0;
+    font: 400 0.72rem 'IBM Plex Mono', monospace;
+    overflow-wrap: anywhere;
+    text-decoration: none;
+}
+
+a.domain-history-url:hover,
+a.domain-history-url:focus-visible {
+    color: #8cc7d0;
+    text-decoration: underline;
+}
+
 @media (max-width: 680px) {
     .domain-metrics {
         grid-template-columns: 1fr 1fr;
@@ -3520,6 +3574,16 @@ body.has-results .logo-container {
     .domain-data-section dd {
         padding-top: 0.1rem;
         border-top: 0;
+    }
+
+    .domain-history-row-head {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 0.2rem;
+    }
+
+    .domain-history-sources {
+        text-align: left;
     }
 }
 

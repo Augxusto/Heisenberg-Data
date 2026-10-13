@@ -33,6 +33,7 @@ func main() {
 	domainWeb := orchestrator.NewDomainWebCollector()
 	domainRDAP := orchestrator.NewDomainRDAPCollector()
 	domainNetwork := orchestrator.NewDomainNetworkCollector()
+	domainHistory := orchestrator.NewDomainHistoryCollector()
 	usernameRecon := orchestrator.NewUsernameCollector(scraperClient)
 	githubPeople := orchestrator.NewGitHubPersonCollector(getEnv("GITHUB_TOKEN", ""))
 	searxngPeople := orchestrator.NewSearXNGPersonCollector(getEnv("SEARXNG_URL", ""))
@@ -51,7 +52,7 @@ func main() {
 	orchConfig.JobTimeout = time.Duration(positiveIntEnv("JOB_TIMEOUT_SECONDS", int(orchConfig.JobTimeout/time.Second))) * time.Second
 	orchConfig.MaxPivotDepth = positiveIntEnv("PIVOT_MAX_DEPTH", orchConfig.MaxPivotDepth)
 	orchConfig.MaxPivotTargets = positiveIntEnv("PIVOT_MAX_TARGETS", orchConfig.MaxPivotTargets)
-	orch := orchestrator.NewWithConfig(orchConfig, dnsDomain, domainWeb, domainRDAP, domainNetwork, crtSh, certspotter, usernameRecon, githubPeople, searxngPeople, wikidataPeople, xposedOrNot, emailAnalysis, gravatar, githubEmail, openPGP, cpfValidation, brasilAPICNPJ)
+	orch := orchestrator.NewWithConfig(orchConfig, dnsDomain, domainWeb, domainRDAP, domainNetwork, domainHistory, crtSh, certspotter, usernameRecon, githubPeople, searxngPeople, wikidataPeople, xposedOrNot, emailAnalysis, gravatar, githubEmail, openPGP, cpfValidation, brasilAPICNPJ)
 	apiKey := getEnv("API_KEY", "")
 	if err := validateProductionConfig(apiKey); err != nil {
 		log.Fatal(err)
@@ -235,6 +236,7 @@ func handleStatus(orch *orchestrator.Orchestrator) http.HandlerFunc {
 			"domain_web":     job.DomainWeb,
 			"domain_rdap":    job.DomainRDAP,
 			"domain_network": job.DomainNetwork,
+			"domain_history": job.DomainHistory,
 			"updated_at":     job.UpdatedAt,
 		})
 	}

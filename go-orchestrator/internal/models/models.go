@@ -173,6 +173,32 @@ type DomainInfrastructureReport struct {
 	CheckedAt      time.Time              `json:"checked_at"`
 }
 
+type DomainHistoricalURL struct {
+	URL        string    `json:"url"`
+	Host       string    `json:"host"`
+	FirstSeen  time.Time `json:"first_seen"`
+	LastSeen   time.Time `json:"last_seen"`
+	Captures   int       `json:"captures"`
+	StatusCode int       `json:"status_code,omitempty"`
+	MIMEType   string    `json:"mime_type,omitempty"`
+	Sources    []string  `json:"sources"`
+	ArchiveURL string    `json:"archive_url,omitempty"`
+}
+
+// DomainHistoryReport reúne somente metadados de índices públicos. Uma URL
+// observada em arquivo pode não existir mais e não é tratada como verificação
+// do estado atual do site.
+type DomainHistoryReport struct {
+	Domain          string                `json:"domain"`
+	URLs            []DomainHistoricalURL `json:"urls,omitempty"`
+	HistoricalHosts []string              `json:"historical_hosts,omitempty"`
+	FirstSeen       time.Time             `json:"first_seen,omitempty"`
+	LastSeen        time.Time             `json:"last_seen,omitempty"`
+	SourceCounts    map[string]int        `json:"source_counts,omitempty"`
+	ObservedErrors  []string              `json:"observed_errors,omitempty"`
+	CheckedAt       time.Time             `json:"checked_at"`
+}
+
 // Finding é um dado já normalizado e deduplicado, pronto pra entrar na correlação.
 type Finding struct {
 	Type         string               `json:"type"` // ex: "email", "username", "breach", "profile_url"
@@ -398,6 +424,7 @@ type Job struct {
 	DomainWeb     *DomainWebReport            `json:"domain_web,omitempty"`
 	DomainRDAP    *DomainRegistrationReport   `json:"domain_rdap,omitempty"`
 	DomainNetwork *DomainInfrastructureReport `json:"domain_network,omitempty"`
+	DomainHistory *DomainHistoryReport        `json:"domain_history,omitempty"`
 	Progress      JobProgress                 `json:"progress"`
 	Pivots        PivotProgress               `json:"pivots"`
 	Error         string                      `json:"error,omitempty"`

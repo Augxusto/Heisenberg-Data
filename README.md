@@ -13,7 +13,7 @@ Heisenberg Data é uma plataforma pessoal de OSINT para consultar fontes públic
 | Entrada | Implementação atual | Resultado |
 | --- | --- | --- |
 | `@username` ou identificador simples | Consulta concorrente em 63 plataformas públicas | Perfis confirmados, ausentes, não confirmados, bloqueados ou com erro |
-| Domínio ou URL | DNS, postura de email, HTTP/TLS, arquivos públicos e Certificate Transparency | Dossiê técnico do domínio, site e hosts relacionados |
+| Domínio ou URL | DNS, postura de email, HTTP/TLS, arquivos e índices históricos públicos | Dossiê técnico do domínio, site, histórico e hosts relacionados |
 | Nome completo | GitHub, Wikidata e busca web pela instância própria do SearXNG | Candidatos, evidências, score explicável e contradições |
 | Email | Consulta de exposição conhecida no XposedOrNot | Aba independente de vazamentos com nomes, datas e classes de dados quando disponíveis |
 | CPF | Utilitário de validação matemática estritamente local e consentida | Resultado mascarado, sem consulta externa, caso local, vínculos ou enriquecimento |
@@ -57,6 +57,9 @@ Plataformas consultadas:
 - Extrai nomes DNS dos certificados, inclusive valores multilinha.
 - Normaliza para minúsculas e remove duplicatas.
 - Mantém as duas fontes independentes para reduzir a dependência de um único serviço.
+- Consulta amostras limitadas dos índices públicos da Wayback Machine e dos quatro crawls recentes do Common Crawl, sem chave ou API paga.
+- Exibe primeira e última observação da amostra limitada, URLs antigas, hosts históricos e a origem de cada registro, sem confundir presença em arquivo com disponibilidade atual.
+- Não transforma URLs históricas em pivôs automáticos, evitando fan-out e crescimento indevido do grafo.
 
 ### Busca por pessoa
 
@@ -183,6 +186,8 @@ O XposedOrNot recebe o email completo na URL. Use essa consulta somente para ema
 | Site do domínio | HTTP, TLS e arquivos públicos padronizados | Não | `/`, `/.well-known/security.txt`, `/robots.txt` e `/sitemap.xml` |
 | IANA RDAP Bootstrap + RDAP autoritativo | Metadados técnicos do registro de domínio | Não | `dns.json` e consulta `domain/{nome}` |
 | RIPEstat Data API | Prefixo anunciado e ASN dos IPs públicos | Não | `network-info` e `as-overview` |
+| Wayback Machine CDX | URLs e observações históricas do domínio | Não | `/cdx/search/cdx` |
+| Common Crawl Index | URLs observadas nos crawls públicos recentes | Não | `collinfo.json` e índices `CC-MAIN` |
 | XposedOrNot API v1 | Exposição conhecida de emails e catálogo de incidentes | Não no uso pessoal de baixo volume | `/v1/check-email/{email}` e `/v1/breaches` |
 | Sites públicos de perfil | Verificação de usernames | Conforme cada plataforma | URLs públicas dos perfis |
 

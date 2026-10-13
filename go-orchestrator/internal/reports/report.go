@@ -53,6 +53,7 @@ type Document struct {
 	DomainWeb     *models.DomainWebReport            `json:"domain_web,omitempty"`
 	DomainRDAP    *models.DomainRegistrationReport   `json:"domain_rdap,omitempty"`
 	DomainNetwork *models.DomainInfrastructureReport `json:"domain_network,omitempty"`
+	DomainHistory *models.DomainHistoryReport        `json:"domain_history,omitempty"`
 }
 
 type Investigation struct {
@@ -129,6 +130,7 @@ func Build(job *models.Job, view View, generatedAt time.Time) Document {
 		DomainWeb:     cloneDomainWebReport(job.DomainWeb),
 		DomainRDAP:    cloneDomainRegistrationReport(job.DomainRDAP),
 		DomainNetwork: cloneDomainInfrastructureReport(job.DomainNetwork),
+		DomainHistory: cloneDomainHistoryReport(job.DomainHistory),
 		Warnings:      reportWarnings(job),
 		Pivots:        job.Pivots,
 	}
@@ -416,6 +418,24 @@ func cloneDomainInfrastructureReport(value *models.DomainInfrastructureReport) *
 	}
 	copy.ASNs = append([]models.DomainASN(nil), value.ASNs...)
 	copy.ObservedErrors = append([]string(nil), value.ObservedErrors...)
+	return &copy
+}
+
+func cloneDomainHistoryReport(value *models.DomainHistoryReport) *models.DomainHistoryReport {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	copy.URLs = append([]models.DomainHistoricalURL(nil), value.URLs...)
+	for index := range copy.URLs {
+		copy.URLs[index].Sources = append([]string(nil), value.URLs[index].Sources...)
+	}
+	copy.HistoricalHosts = append([]string(nil), value.HistoricalHosts...)
+	copy.ObservedErrors = append([]string(nil), value.ObservedErrors...)
+	copy.SourceCounts = make(map[string]int, len(value.SourceCounts))
+	for source, count := range value.SourceCounts {
+		copy.SourceCounts[source] = count
+	}
 	return &copy
 }
 

@@ -185,6 +185,9 @@ func (r *pdfRenderer) visualSpecializedAnalysis() {
 		if network := r.document.DomainNetwork; network != nil && len(network.ASNs) > 0 {
 			r.keyValue("Rede", domainASNLabels(network.ASNs))
 		}
+		if history := r.document.DomainHistory; history != nil && len(history.URLs) > 0 {
+			r.keyValue("Histórico público", fmt.Sprintf("%d URLs · %s a %s", len(history.URLs), formatTime(history.FirstSeen), formatTime(history.LastSeen)))
+		}
 	}
 	if cpf := r.document.CPFReport; cpf != nil {
 		r.section("O que foi verificado")
@@ -403,6 +406,23 @@ func (r *pdfRenderer) specializedAnalysis() {
 			for _, asn := range network.ASNs {
 				r.keyValue(fmt.Sprintf("AS%d", asn.Number), firstNonEmpty(asn.Holder, asn.Description))
 			}
+		}
+		if history := r.document.DomainHistory; history != nil {
+			r.section("Histórico público do domínio")
+			r.keyValue("Primeira na amostra", formatTime(history.FirstSeen))
+			r.keyValue("Última na amostra", formatTime(history.LastSeen))
+			r.keyValue("URLs indexadas", fmt.Sprintf("%d", len(history.URLs)))
+			r.keyValue("Hosts históricos", strings.Join(history.HistoricalHosts, ", "))
+			for index, item := range history.URLs {
+				if index >= 20 {
+					break
+				}
+				r.keyValue(formatTime(item.LastSeen), item.URL+" · "+strings.Join(item.Sources, ", "))
+			}
+			if len(history.ObservedErrors) > 0 {
+				r.inlineWarning("Falhas parciais: " + strings.Join(history.ObservedErrors, " | "))
+			}
+			r.inlineWarning("Uma observação no índice de arquivo não confirma que a URL ainda esteja ativa.")
 		}
 	}
 	if cpf := r.document.CPFReport; cpf != nil {

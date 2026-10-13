@@ -176,6 +176,10 @@ func (o *Orchestrator) GetJob(id string) (*models.Job, bool) {
 		reportCopy := cloneDomainInfrastructureReport(*job.DomainNetwork)
 		snapshot.DomainNetwork = &reportCopy
 	}
+	if job.DomainHistory != nil {
+		reportCopy := cloneDomainHistoryReport(*job.DomainHistory)
+		snapshot.DomainHistory = &reportCopy
+	}
 	return &snapshot, true
 }
 
@@ -253,6 +257,7 @@ func (o *Orchestrator) runJob(jobID string) {
 		storedJob.DomainWeb = extractDomainWebReport(results)
 		storedJob.DomainRDAP = extractDomainRegistrationReport(results)
 		storedJob.DomainNetwork = extractDomainInfrastructureReport(results)
+		storedJob.DomainHistory = extractDomainHistoryReport(results)
 		if target.Type == models.TargetPerson && target.Person != nil {
 			storedJob.Candidates = ResolvePeople(*target.Person, storedJob.Evidence)
 		}
@@ -613,6 +618,11 @@ func normalize(results []models.ModuleResult) []models.Finding {
 			// são transformados em achados nem pivôs.
 			continue
 
+		case models.DomainHistoryReport:
+			// O histórico permanece em seção própria. URLs arquivadas não são
+			// tratadas como endpoints atuais nem geram fan-out automático.
+			continue
+
 		case models.EmailBreachReport:
 			// Exposição fica em uma seção própria do relatório e nunca entra no
 			// score de identidade ou reputação.
@@ -782,6 +792,16 @@ func extractDomainInfrastructureReport(results []models.ModuleResult) *models.Do
 	return nil
 }
 
+func extractDomainHistoryReport(results []models.ModuleResult) *models.DomainHistoryReport {
+	for _, result := range results {
+		if report, ok := result.Data.(models.DomainHistoryReport); ok {
+			copy := cloneDomainHistoryReport(report)
+			return &copy
+		}
+	}
+	return nil
+}
+
 func cloneDomainDNSReport(report models.DomainDNSReport) models.DomainDNSReport {
 	report.IPv4 = append([]string(nil), report.IPv4...)
 	report.IPv6 = append([]string(nil), report.IPv6...)
@@ -821,6 +841,28 @@ func cloneDomainInfrastructureReport(report models.DomainInfrastructureReport) m
 	report.ASNs = append([]models.DomainASN(nil), report.ASNs...)
 	report.ObservedErrors = append([]string(nil), report.ObservedErrors...)
 	return report
+}
+
+func cloneDomainHistoryReport(report models.DomainHistoryReport) models.DomainHistoryReport {
+	report.URLs = append([]models.DomainHistoricalURL(nil), report.URLs...)
+	for index := range report.URLs {
+		report.URLs[index].Sources = append([]string(nil), report.URLs[index].Sources...)
+	}
+	report.HistoricalHosts = append([]string(nil), report.HistoricalHosts...)
+	report.ObservedErrors = append([]string(nil), report.ObservedErrors...)
+	report.SourceCounts = cloneIntMap(report.SourceCounts)
+	return report
+}
+
+func cloneIntMap(input map[string]int) map[string]int {
+	if input == nil {
+		return nil
+	}
+	copy := make(map[string]int, len(input))
+	for key, value := range input {
+		copy[key] = value
+	}
+	return copy
 }
 
 func cloneStringMap(input map[string]string) map[string]string {
