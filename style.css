@@ -3691,6 +3691,7 @@ body.has-results .investigation-overlay {
     letter-spacing: 0.03em;
     cursor: pointer;
     backdrop-filter: blur(10px);
+    touch-action: manipulation;
 }
 
 .case-dock[hidden] {

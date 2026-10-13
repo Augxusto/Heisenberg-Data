@@ -675,6 +675,9 @@ function openCaseGraphPanel() {
     if (caseDockButton.hidden) {
         return;
     }
+    if (casePanelStandalone && document.body.classList.contains("has-results")) {
+        return;
+    }
     casePanelStandalone = true;
     caseGraphVisible = true;
     resultsContainer.innerHTML = "";
@@ -685,9 +688,15 @@ function openCaseGraphPanel() {
     panelStatus.textContent = caseDockCount.textContent + (caseDockCount.textContent === "1" ? " alvo no caso" : " alvos no caso");
     panelStatus.classList.add("visible");
     panelStatus.classList.remove("error");
-    renderCaseWorkspace(null);
     document.body.classList.add("has-results");
     investigationPanel.setAttribute("aria-hidden", "false");
+    try {
+        renderCaseWorkspace(null);
+    } catch (error) {
+        console.error("Falha ao abrir o grafo de vínculos:", error);
+        panelStatus.textContent = "Não foi possível montar o grafo. Feche o painel e tente novamente.";
+        panelStatus.classList.add("error");
+    }
 }
 
 
@@ -2314,6 +2323,11 @@ searchBtn.addEventListener(
 
 closeInvestigation.addEventListener("click", closeInvestigationPanel);
 caseDockButton.addEventListener("click", openCaseGraphPanel);
+caseDockButton.addEventListener("pointerdown", function (event) {
+    if (event.button === 0) {
+        openCaseGraphPanel();
+    }
+});
 
 investigationPanel.addEventListener("click", function (event) {
     if (event.target === investigationPanel) {
