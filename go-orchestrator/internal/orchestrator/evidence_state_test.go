@@ -13,6 +13,8 @@ func TestDeduplicateClassifiesFindingStates(t *testing.T) {
 		{Type: "subdomain", Value: "portal.example.com", Sources: []string{"crtsh"}, Confidence: .8},
 		{Type: "subdomain", Value: "portal.example.com", Sources: []string{"certspotter"}, Confidence: 1},
 		{Type: "raw", Value: "https://example.com", Sources: []string{"web"}, Confidence: .5},
+		{Type: "domain", Value: "project.vercel.app", Sources: []string{"dns_domain"}, Confidence: .65},
+		{Type: "cname", Value: "cname.vercel-dns.com", Sources: []string{"dns_domain"}, Confidence: .6},
 	})
 
 	states := make(map[string]models.EvidenceState)
@@ -30,6 +32,12 @@ func TestDeduplicateClassifiesFindingStates(t *testing.T) {
 	}
 	if states["raw:https://example.com"] != models.EvidenceObserved {
 		t.Fatalf("observação = %q", states["raw:https://example.com"])
+	}
+	if states["domain:project.vercel.app"] != models.EvidenceObserved {
+		t.Fatalf("domínio DNS = %q", states["domain:project.vercel.app"])
+	}
+	if states["cname:cname.vercel-dns.com"] != models.EvidenceDerived {
+		t.Fatalf("CNAME = %q", states["cname:cname.vercel-dns.com"])
 	}
 }
 

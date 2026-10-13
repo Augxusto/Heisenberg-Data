@@ -530,6 +530,20 @@ func normalize(results []models.ModuleResult) []models.Finding {
 				})
 			}
 
+		case models.DomainDNSReport:
+			if data.Resolved && data.Domain != "" {
+				findings = append(findings, models.Finding{
+					Type: "domain", Value: data.Domain, Sources: []string{r.Source},
+					Confidence: 0.65, FetchedAt: r.FetchedAt,
+				})
+			}
+			if data.CNAME != "" {
+				findings = append(findings, models.Finding{
+					Type: "cname", Value: data.CNAME, Sources: []string{r.Source},
+					Confidence: 0.6, FetchedAt: r.FetchedAt,
+				})
+			}
+
 		case models.EmailBreachReport:
 			// Exposição fica em uma seção própria do relatório e nunca entra no
 			// score de identidade ou reputação.
@@ -709,7 +723,7 @@ func canonicalFindingValue(finding models.Finding) string {
 		if canonical := canonicalEvidenceURL(finding.Value); canonical != "" {
 			return canonical
 		}
-	case "subdomain", "email_domain":
+	case "subdomain", "email_domain", "domain", "cname":
 		return strings.TrimSuffix(normalizeHost(finding.Value), ".")
 	case "username", "username_candidate":
 		return normalizeUsername(finding.Value)
@@ -721,6 +735,12 @@ func canonicalFindingValue(finding models.Finding) string {
 
 func classifyFindingState(finding models.Finding) models.EvidenceState {
 	if finding.Type == "username_candidate" {
+		return models.EvidenceDerived
+	}
+	if finding.Type == "domain" {
+		return models.EvidenceObserved
+	}
+	if finding.Type == "cname" {
 		return models.EvidenceDerived
 	}
 	if len(finding.Sources) > 1 {

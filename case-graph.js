@@ -241,6 +241,33 @@
         return [from, to, label].join("|");
     }
 
+    function publicServiceName(source, url) {
+        const value = (cleanText(source) + " " + cleanText(url)).toLowerCase();
+        if (value.includes("github")) {
+            return "GitHub";
+        }
+        if (value.includes("gitlab")) {
+            return "GitLab";
+        }
+        if (value.includes("linkedin")) {
+            return "LinkedIn";
+        }
+        return cleanText(source, "serviço público");
+    }
+
+    function findingRelationshipLabel(type) {
+        return {
+            cname: "aponta via CNAME",
+            subdomain: "subdomínio relacionado",
+            profile_url: "perfil público",
+            email_domain: "domínio do email",
+            legal_name: "razão social",
+            trade_name: "nome comercial",
+            username: "nome de usuário",
+            username_candidate: "possível nome de usuário"
+        }[type] || "evidência pública";
+    }
+
     function buildGraph(caseFile) {
         const normalized = normalizeCase(caseFile);
         const nodes = new Map();
@@ -266,7 +293,17 @@
                 investigation.target_type.toUpperCase()
             );
 
+            const profileURLs = new Set((investigation.profiles || []).map(function (profile) {
+                return cleanText(profile.profile_url).toLowerCase();
+            }).filter(Boolean));
+
             (investigation.findings || []).forEach(function (finding, index) {
+                if (finding.type === "profile_url" && profileURLs.has(cleanText(finding.value).toLowerCase())) {
+                    return;
+                }
+                if (finding.type === "domain" && cleanText(finding.value).toLowerCase() === cleanText(investigation.target).toLowerCase()) {
+                    return;
+                }
                 const identity = finding.type + ":" + finding.value;
                 const findingId = graphNode(
                     nodes,
@@ -275,7 +312,7 @@
                     "entity",
                     finding.type + (finding.sources && finding.sources.length ? " · " + finding.sources.join(", ") : "")
                 );
-                connect(targetId, findingId, "evidência", finding.state);
+                connect(targetId, findingId, findingRelationshipLabel(finding.type), finding.state);
             });
 
             (investigation.candidates || []).forEach(function (candidate) {
@@ -302,8 +339,9 @@
 
             (investigation.profiles || []).forEach(function (profile) {
                 const label = profile.display_name || profile.username || profile.source;
-                const profileId = graphNode(nodes, "profile:" + (profile.profile_url || profile.source + label), label, "entity", profile.source, profile.profile_url);
-                connect(targetId, profileId, "perfil associado", "observed");
+                const service = publicServiceName(profile.source, profile.profile_url);
+                const profileId = graphNode(nodes, "profile:" + (profile.profile_url || profile.source + label), label, "entity", "conta no " + service, profile.profile_url);
+                connect(targetId, profileId, "conta no " + service, "observed");
                 if (profile.company) {
                     const companyId = graphNode(nodes, "organization:" + profile.company.toLowerCase(), profile.company, "entity", "organização declarada");
                     connect(profileId, companyId, "declara vínculo", "observed");
@@ -363,6 +401,8 @@
         serializeCase: serializeCase,
         parseCase: parseCase,
         buildGraph: buildGraph,
-        filterGraph: filterGraph
+        filterGraph: filterGraph,
+        publicServiceName: publicServiceName,
+        findingRelationshipLabel: findingRelationshipLabel
     };
 }));

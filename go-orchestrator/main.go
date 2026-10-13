@@ -29,6 +29,7 @@ func main() {
 	// username_recon cobre o caso de input tipo "@handle".
 	crtSh := orchestrator.NewCrtShCollector()
 	certspotter := orchestrator.NewCertspotterCollector()
+	dnsDomain := orchestrator.NewDNSDomainCollector()
 	usernameRecon := orchestrator.NewUsernameCollector(scraperClient)
 	githubPeople := orchestrator.NewGitHubPersonCollector(getEnv("GITHUB_TOKEN", ""))
 	searxngPeople := orchestrator.NewSearXNGPersonCollector(getEnv("SEARXNG_URL", ""))
@@ -47,7 +48,7 @@ func main() {
 	orchConfig.JobTimeout = time.Duration(positiveIntEnv("JOB_TIMEOUT_SECONDS", int(orchConfig.JobTimeout/time.Second))) * time.Second
 	orchConfig.MaxPivotDepth = positiveIntEnv("PIVOT_MAX_DEPTH", orchConfig.MaxPivotDepth)
 	orchConfig.MaxPivotTargets = positiveIntEnv("PIVOT_MAX_TARGETS", orchConfig.MaxPivotTargets)
-	orch := orchestrator.NewWithConfig(orchConfig, crtSh, certspotter, usernameRecon, githubPeople, searxngPeople, wikidataPeople, xposedOrNot, emailAnalysis, gravatar, githubEmail, openPGP, cpfValidation, brasilAPICNPJ)
+	orch := orchestrator.NewWithConfig(orchConfig, dnsDomain, crtSh, certspotter, usernameRecon, githubPeople, searxngPeople, wikidataPeople, xposedOrNot, emailAnalysis, gravatar, githubEmail, openPGP, cpfValidation, brasilAPICNPJ)
 	apiKey := getEnv("API_KEY", "")
 	if err := validateProductionConfig(apiKey); err != nil {
 		log.Fatal(err)

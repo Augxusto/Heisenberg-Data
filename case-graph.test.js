@@ -144,3 +144,42 @@ test("fonte pública conserva apenas URL navegável no grafo", function () {
     });
     assert.equal(source.url, "https://example.com/perfil");
 });
+
+test("email aponta claramente para a conta do GitHub sem duplicar a URL", function () {
+    let caseFile = cases.createCase("Email e GitHub");
+    caseFile = cases.addInvestigation(caseFile, cases.snapshotInvestigation({
+        id: "job-email-github",
+        target_type: "email",
+        target: "pessoa@example.com",
+        findings: [{
+            type: "profile_url",
+            value: "https://github.com/pessoa",
+            sources: ["github_email"],
+            confidence: 1,
+            state: "verified"
+        }]
+    }, [{
+        source: "GitHub",
+        username: "pessoa",
+        profile_url: "https://github.com/pessoa"
+    }]));
+    const graph = cases.buildGraph(caseFile);
+    assert.equal(graph.nodes.filter(function (node) { return node.url === "https://github.com/pessoa"; }).length, 1);
+    assert.ok(graph.edges.some(function (edge) { return edge.label === "conta no GitHub"; }));
+});
+
+test("domínio observado no DNS não duplica o próprio alvo no mapa", function () {
+    let caseFile = cases.createCase("Domínio");
+    caseFile = cases.addInvestigation(caseFile, cases.snapshotInvestigation({
+        id: "job-domain",
+        target_type: "domain",
+        target: "project.vercel.app",
+        findings: [
+            { type: "domain", value: "project.vercel.app", sources: ["dns_domain"], state: "observed" },
+            { type: "cname", value: "cname.vercel-dns.com", sources: ["dns_domain"], state: "derived" }
+        ]
+    }));
+    const graph = cases.buildGraph(caseFile);
+    assert.equal(graph.nodes.filter(function (node) { return node.label === "project.vercel.app"; }).length, 1);
+    assert.ok(graph.edges.some(function (edge) { return edge.label === "aponta via CNAME"; }));
+});

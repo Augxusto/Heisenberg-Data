@@ -66,11 +66,30 @@
         return text.length > limit ? text.slice(0, limit - 1) + "…" : text;
     }
 
+    function connectionsForNode(graph, nodeId) {
+        const nodes = new Map((graph.nodes || []).map(function (node) {
+            return [node.id, node];
+        }));
+        return (graph.edges || []).filter(function (edge) {
+            return edge.from === nodeId || edge.to === nodeId;
+        }).map(function (edge) {
+            const outgoing = edge.from === nodeId;
+            return {
+                edge: edge,
+                node: nodes.get(outgoing ? edge.to : edge.from),
+                direction: outgoing ? "outgoing" : "incoming"
+            };
+        }).filter(function (connection) {
+            return !!connection.node;
+        });
+    }
+
     return {
         layoutGraph: layoutGraph,
         nodeInitial: nodeInitial,
         kindLabel: kindLabel,
         stateLabel: stateLabel,
-        truncate: truncate
+        truncate: truncate,
+        connectionsForNode: connectionsForNode
     };
 }));

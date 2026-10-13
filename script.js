@@ -825,7 +825,8 @@ function renderCaseGraph(caseFile) {
     const title = document.createElement("strong");
     title.textContent = "Mapa de relações";
     const summary = document.createElement("span");
-    summary.textContent = graph.nodes.length + " itens conectados por " + graph.edges.length + " relações" +
+    summary.textContent = graph.nodes.length + (graph.nodes.length === 1 ? " item conectado por " : " itens conectados por ") +
+        graph.edges.length + (graph.edges.length === 1 ? " relação" : " relações") +
         (caseGraphStateFilter === "all" ? "" : " neste filtro");
     headingCopy.appendChild(title);
     headingCopy.appendChild(summary);
@@ -939,20 +940,26 @@ function renderCaseGraph(caseFile) {
         const line = document.createElementNS("http://www.w3.org/2000/svg", "path");
         const middle = (from.x + to.x) / 2;
         line.setAttribute("d", "M " + (from.x + 132) + " " + from.y + " C " + middle + " " + from.y + ", " + middle + " " + to.y + ", " + (to.x - 132) + " " + to.y);
-        line.setAttribute("class", "graph-edge graph-edge-" + edge.state);
+        line.setAttribute("class", "graph-edge graph-edge-" + edge.state + " graph-relation-visual");
+        line.setAttribute("data-from", edge.from);
+        line.setAttribute("data-to", edge.to);
         svg.appendChild(line);
 
         const endDot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
         endDot.setAttribute("cx", String(to.x - 132));
         endDot.setAttribute("cy", String(to.y));
         endDot.setAttribute("r", "3");
-        endDot.setAttribute("class", "graph-edge-end graph-edge-end-" + edge.state);
+        endDot.setAttribute("class", "graph-edge-end graph-edge-end-" + edge.state + " graph-relation-visual");
+        endDot.setAttribute("data-from", edge.from);
+        endDot.setAttribute("data-to", edge.to);
         svg.appendChild(endDot);
 
         const labelWidth = Math.max(62, Math.min(138, edge.label.length * 6.2 + 18));
         const labelY = (from.y + to.y) / 2;
         const labelGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
-        labelGroup.setAttribute("class", "graph-edge-label");
+        labelGroup.setAttribute("class", "graph-edge-label graph-relation-visual");
+        labelGroup.setAttribute("data-from", edge.from);
+        labelGroup.setAttribute("data-to", edge.to);
         const labelBackground = document.createElementNS("http://www.w3.org/2000/svg", "rect");
         labelBackground.setAttribute("x", String(middle - labelWidth / 2));
         labelBackground.setAttribute("y", String(labelY - 9));
@@ -972,12 +979,13 @@ function renderCaseGraph(caseFile) {
     const detailPanel = document.createElement("div");
     detailPanel.className = "graph-detail-panel";
     detailPanel.setAttribute("aria-live", "polite");
-    updateGraphDetail(detailPanel, null);
+    updateGraphDetail(detailPanel, null, []);
 
     graph.nodes.forEach(function (node) {
         const position = layout.positions.get(node.id);
         const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
         group.setAttribute("class", "graph-node graph-node-" + node.kind);
+        group.setAttribute("data-node-id", node.id);
         group.setAttribute("role", "button");
         group.setAttribute("tabindex", "0");
         group.setAttribute("aria-label", node.label + (node.detail ? ", " + node.detail : ""));
@@ -1025,11 +1033,9 @@ function renderCaseGraph(caseFile) {
         group.appendChild(detail);
         group.appendChild(tooltip);
         const selectNode = function () {
-            svg.querySelectorAll(".graph-node-selected").forEach(function (selected) {
-                selected.classList.remove("graph-node-selected");
-            });
-            group.classList.add("graph-node-selected");
-            updateGraphDetail(detailPanel, node);
+            const connections = window.HeisenbergGraphView.connectionsForNode(graph, node.id);
+            focusGraphNode(svg, node.id, connections);
+            updateGraphDetail(detailPanel, node, connections);
         };
         group.addEventListener("click", selectNode);
         group.addEventListener("keydown", function (event) {
@@ -1039,6 +1045,11 @@ function renderCaseGraph(caseFile) {
             }
         });
         svg.appendChild(group);
+    });
+
+    background.addEventListener("click", function () {
+        focusGraphNode(svg, "", []);
+        updateGraphDetail(detailPanel, null, []);
     });
 
     viewport.appendChild(svg);
@@ -1108,16 +1119,36 @@ function setGraphViewButtons(active, inactive) {
 }
 
 
-function updateGraphDetail(container, node) {
+function focusGraphNode(svg, nodeId, connections) {
+    const connectedIds = new Set([nodeId]);
+    connections.forEach(function (connection) {
+        connectedIds.add(connection.node.id);
+    });
+    svg.querySelectorAll(".graph-node").forEach(function (element) {
+        const id = element.getAttribute("data-node-id") || "";
+        element.classList.toggle("graph-node-selected", id === nodeId);
+        element.classList.toggle("graph-node-connected", !!nodeId && id !== nodeId && connectedIds.has(id));
+        element.classList.toggle("graph-node-muted", !!nodeId && !connectedIds.has(id));
+    });
+    svg.querySelectorAll(".graph-relation-visual").forEach(function (element) {
+        const isConnected = element.getAttribute("data-from") === nodeId || element.getAttribute("data-to") === nodeId;
+        element.classList.toggle("graph-relation-highlighted", !!nodeId && isConnected);
+        element.classList.toggle("graph-relation-muted", !!nodeId && !isConnected);
+    });
+}
+
+
+function updateGraphDetail(container, node, connections) {
     container.innerHTML = "";
     const label = document.createElement("strong");
     const detail = document.createElement("span");
     if (!node) {
         label.textContent = "Detalhes do vínculo";
-        detail.textContent = "Selecione um item no mapa para ver sua classificação e origem.";
+        detail.textContent = "Selecione um item para isolar suas conexões diretas.";
     } else {
         label.textContent = node.label;
-        detail.textContent = window.HeisenbergGraphView.kindLabel(node.kind) + (node.detail ? " · " + node.detail : "");
+        detail.textContent = window.HeisenbergGraphView.kindLabel(node.kind) + (node.detail ? " · " + node.detail : "") +
+            " · " + connections.length + (connections.length === 1 ? " vínculo direto" : " vínculos diretos");
     }
     container.appendChild(label);
     container.appendChild(detail);
@@ -1130,6 +1161,17 @@ function updateGraphDetail(container, node) {
         link.rel = "noopener noreferrer";
         link.textContent = "Abrir fonte ↗";
         container.appendChild(link);
+    }
+    if (node && connections.length) {
+        const relationList = document.createElement("ul");
+        relationList.className = "graph-detail-relations";
+        connections.forEach(function (connection) {
+            const item = document.createElement("li");
+            const direction = connection.direction === "outgoing" ? "→" : "←";
+            item.textContent = direction + " " + connection.edge.label + ": " + connection.node.label;
+            relationList.appendChild(item);
+        });
+        container.appendChild(relationList);
     }
 }
 
@@ -1994,7 +2036,7 @@ function appendFindingCard(finding) {
 
         const meta = document.createElement("div");
         meta.className = "result-meta";
-        meta.textContent = "tipo: " + finding.type + " · estado: " + evidenceStateLabel(finding.state) + " · confiança: " + finding.confidence;
+        meta.textContent = "tipo: " + findingTypeLabel(finding.type) + " · estado: " + evidenceStateLabel(finding.state) + " · confiança: " + finding.confidence;
 
         card.appendChild(source);
         card.appendChild(value);
@@ -2251,6 +2293,17 @@ function setStatus(text, isError) {
     panelStatus.textContent = text;
     panelStatus.classList.add("visible");
     panelStatus.classList.toggle("error", !!isError);
+}
+
+
+function findingTypeLabel(type) {
+    return {
+        domain: "domínio observado no DNS",
+        cname: "destino DNS",
+        subdomain: "endereço relacionado",
+        profile_url: "perfil público",
+        email_domain: "domínio de email"
+    }[type] || type;
 }
 
 

@@ -72,6 +72,13 @@ type ModuleResult struct {
 	Error     string    `json:"error,omitempty"`
 }
 
+type DomainDNSReport struct {
+	Domain    string    `json:"domain"`
+	Resolved  bool      `json:"resolved"`
+	CNAME     string    `json:"cname,omitempty"`
+	CheckedAt time.Time `json:"checked_at"`
+}
+
 // Finding é um dado já normalizado e deduplicado, pronto pra entrar na correlação.
 type Finding struct {
 	Type         string               `json:"type"` // ex: "email", "username", "breach", "profile_url"

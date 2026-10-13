@@ -13,7 +13,7 @@ Heisenberg Data é uma plataforma pessoal de OSINT para consultar fontes públic
 | Entrada | Implementação atual | Resultado |
 | --- | --- | --- |
 | `@username` ou identificador simples | Consulta concorrente em 63 plataformas públicas | Perfis confirmados, ausentes, não confirmados, bloqueados ou com erro |
-| Domínio ou URL | Certificate Transparency via crt.sh e CertSpotter | Hosts e subdomínios normalizados e deduplicados |
+| Domínio ou URL | DNS direto e Certificate Transparency via crt.sh e CertSpotter | Resolução DNS observada, CNAME público, hosts e subdomínios deduplicados |
 | Nome completo | GitHub, Wikidata e busca web pela instância própria do SearXNG | Candidatos, evidências, score explicável e contradições |
 | Email | Consulta de exposição conhecida no XposedOrNot | Aba independente de vazamentos com nomes, datas e classes de dados quando disponíveis |
 | CPF | Utilitário de validação matemática estritamente local e consentida | Resultado mascarado, sem consulta externa, caso local, vínculos ou enriquecimento |
@@ -43,6 +43,8 @@ Plataformas consultadas:
 ### Busca por domínio
 
 - Aceita domínio nu ou URL e extrai o hostname pesquisável.
+- Verifica diretamente a resolução DNS do domínio informado e registra seu CNAME público quando houver, cobrindo hospedagens com certificado curinga como Vercel e GitHub Pages (`github.io`).
+- Trata o DNS como infraestrutura observada, não como prova de que o site existe: provedores com DNS curinga podem responder até para nomes sem publicação.
 - Consulta `crt.sh` em JSON e a API pública de emissões do CertSpotter.
 - Extrai nomes DNS dos certificados, inclusive valores multilinha.
 - Normaliza para minúsculas e remove duplicatas.

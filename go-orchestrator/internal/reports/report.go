@@ -186,6 +186,8 @@ func explainConfidence(findingType string, confidence float64) (string, string) 
 		return "baixa", "Username derivado do email; não confirma que a conta pertença ao titular."
 	case "subdomain":
 		return label, "O subdomínio representa infraestrutura pública e não identifica uma pessoa."
+	case "domain", "cname":
+		return label, "O DNS indica infraestrutura pública, mas serviços com DNS curinga também respondem para nomes sem site publicado."
 	case "profile_url":
 		if confidence < 0.9 {
 			return label, "A associação ao perfil depende de corroboração por outra fonte."

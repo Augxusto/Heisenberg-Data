@@ -25,3 +25,17 @@ test("texto longo é truncado sem ultrapassar o limite", function () {
     assert.equal(view.truncate("abcdefghijkl", 6), "abcde…");
     assert.equal(view.truncate("abc", 6), "abc");
 });
+
+test("seleção encontra somente os vínculos diretos do item", function () {
+    const graph = {
+        nodes: [{ id: "email" }, { id: "github" }, { id: "domain" }],
+        edges: [
+            { from: "email", to: "github", label: "conta no GitHub" },
+            { from: "email", to: "domain", label: "domínio do email" }
+        ]
+    };
+    const connections = view.connectionsForNode(graph, "github");
+    assert.equal(connections.length, 1);
+    assert.equal(connections[0].node.id, "email");
+    assert.equal(connections[0].direction, "incoming");
+});

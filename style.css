@@ -3057,6 +3057,7 @@ body.has-results .logo-container {
     fill: none;
     stroke: #58666d;
     stroke-width: 1.15;
+    transition: opacity 120ms ease, stroke-width 120ms ease;
 }
 
 .graph-edge-verified,
@@ -3101,8 +3102,32 @@ body.has-results .logo-container {
     font-size: 10px;
 }
 
+.graph-relation-visual {
+    transition: opacity 120ms ease;
+}
+
+.graph-relation-muted,
+.graph-node-muted {
+    opacity: 0.12;
+}
+
+.graph-edge.graph-relation-highlighted {
+    stroke-width: 2.4;
+}
+
+.graph-edge-label.graph-relation-highlighted rect {
+    fill: #17252c;
+    stroke: #78909a;
+}
+
+.graph-edge-label.graph-relation-highlighted text {
+    fill: #e4eaec;
+    font-weight: 700;
+}
+
 .graph-node {
     cursor: pointer;
+    transition: opacity 120ms ease;
 }
 
 .graph-node > rect:first-child {
@@ -3119,6 +3144,11 @@ body.has-results .logo-container {
 
 .graph-node-selected > rect:first-child {
     stroke-width: 1.8;
+}
+
+.graph-node-connected > rect:first-child {
+    stroke: #70858e;
+    stroke-width: 1.35;
 }
 
 .graph-node-accent {
@@ -3163,6 +3193,7 @@ body.has-results .logo-container {
 .graph-detail-panel {
     display: flex;
     align-items: baseline;
+    flex-wrap: wrap;
     gap: 0.7rem;
     min-height: 42px;
     padding: 0.68rem 1rem;
@@ -3410,6 +3441,22 @@ body.has-results .logo-container {
     .graph-detail-link {
         margin-left: 0;
     }
+}
+
+.graph-detail-relations {
+    display: grid;
+    width: 100%;
+    margin: 0.15rem 0 0;
+    padding: 0.6rem 0 0;
+    gap: 0.32rem;
+    border-top: 1px solid #253137;
+    list-style: none;
+}
+
+.graph-detail-relations li {
+    color: #b9c5c9;
+    font-size: 0.68rem;
+    line-height: 1.45;
 }
 
 /* Fluxo focado: busca na Home, investigação em painel sobreposto */

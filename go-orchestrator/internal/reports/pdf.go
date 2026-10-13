@@ -266,7 +266,7 @@ func friendlyTargetType(value string) string {
 func friendlyFindingType(value string) string {
 	labels := map[string]string{
 		"profile_url": "Perfil público", "username": "Nome de usuário", "username_candidate": "Possível nome de usuário",
-		"subdomain": "Endereço relacionado ao domínio", "email": "Email", "breach": "Exposição histórica",
+		"domain": "Domínio observado no DNS", "cname": "Destino CNAME", "subdomain": "Endereço relacionado ao domínio", "email": "Email", "breach": "Exposição histórica",
 	}
 	if label := labels[value]; label != "" {
 		return label
