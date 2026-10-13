@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ovrride/osint-orchestrator/internal/models"
 	"github.com/phpdave11/gofpdf"
 )
 
@@ -178,6 +179,12 @@ func (r *pdfRenderer) visualSpecializedAnalysis() {
 			r.keyValue("Site", firstNonEmpty(web.FinalURL, "não acessível"))
 			r.keyValue("HTTPS", yesNo(web.TLS.Observed))
 		}
+		if registration := r.document.DomainRDAP; registration != nil && registration.Found {
+			r.keyValue("Registrar", firstNonEmpty(registration.Registrar, registration.RegistrarHandle))
+		}
+		if network := r.document.DomainNetwork; network != nil && len(network.ASNs) > 0 {
+			r.keyValue("Rede", domainASNLabels(network.ASNs))
+		}
 	}
 	if cpf := r.document.CPFReport; cpf != nil {
 		r.section("O que foi verificado")
@@ -278,6 +285,7 @@ func friendlyFindingType(value string) string {
 		"profile_url": "Perfil público", "username": "Nome de usuário", "username_candidate": "Possível nome de usuário",
 		"domain": "Domínio observado no DNS", "cname": "Destino CNAME", "subdomain": "Endereço relacionado ao domínio", "email": "Email", "breach": "Exposição histórica",
 		"ip_address": "Endereço IP", "mail_server": "Servidor de email", "name_server": "Servidor DNS", "website_url": "Site observado",
+		"network_prefix": "Prefixo de rede", "asn": "Sistema autônomo",
 	}
 	if label := labels[value]; label != "" {
 		return label
@@ -378,6 +386,24 @@ func (r *pdfRenderer) specializedAnalysis() {
 			r.keyValue("robots.txt", yesNo(web.RobotsTXT.Present))
 			r.keyValue("sitemap.xml", yesNo(web.Sitemap.Present))
 		}
+		if registration := r.document.DomainRDAP; registration != nil {
+			r.keyValue("RDAP localizado", yesNo(registration.Found))
+			r.keyValue("Domínio registrado", registration.RegisteredDomain)
+			r.keyValue("Registrar", firstNonEmpty(registration.Registrar, registration.RegistrarHandle))
+			r.keyValue("Status RDAP", strings.Join(registration.Statuses, ", "))
+			r.keyValue("Delegação assinada", yesNo(registration.DelegationSigned))
+			for _, event := range registration.Events {
+				r.keyValue("RDAP · "+event.Action, formatTime(event.Date))
+			}
+		}
+		if network := r.document.DomainNetwork; network != nil {
+			for _, address := range network.Addresses {
+				r.keyValue(address.Address, address.Prefix+" · "+domainASNNumbers(address.ASNs))
+			}
+			for _, asn := range network.ASNs {
+				r.keyValue(fmt.Sprintf("AS%d", asn.Number), firstNonEmpty(asn.Holder, asn.Description))
+			}
+		}
 	}
 	if cpf := r.document.CPFReport; cpf != nil {
 		r.section("Validação local de CPF")
@@ -443,6 +469,26 @@ func (r *pdfRenderer) specializedAnalysis() {
 			}
 		}
 	}
+}
+
+func domainASNNumbers(values []uint32) string {
+	items := make([]string, 0, len(values))
+	for _, value := range values {
+		items = append(items, fmt.Sprintf("AS%d", value))
+	}
+	return strings.Join(items, ", ")
+}
+
+func domainASNLabels(values []models.DomainASN) string {
+	items := make([]string, 0, len(values))
+	for _, value := range values {
+		label := fmt.Sprintf("AS%d", value.Number)
+		if value.Holder != "" {
+			label += " · " + value.Holder
+		}
+		items = append(items, label)
+	}
+	return strings.Join(items, "; ")
 }
 
 func (r *pdfRenderer) findings() {

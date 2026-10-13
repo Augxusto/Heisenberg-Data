@@ -130,6 +130,49 @@ type DomainWebReport struct {
 	ObservedError string            `json:"observed_error,omitempty"`
 }
 
+type DomainRegistrationEvent struct {
+	Action string    `json:"action"`
+	Date   time.Time `json:"date"`
+}
+
+type DomainRegistrationReport struct {
+	Domain           string                    `json:"domain"`
+	RegisteredDomain string                    `json:"registered_domain,omitempty"`
+	Found            bool                      `json:"found"`
+	Handle           string                    `json:"handle,omitempty"`
+	Registrar        string                    `json:"registrar,omitempty"`
+	RegistrarHandle  string                    `json:"registrar_handle,omitempty"`
+	Statuses         []string                  `json:"statuses,omitempty"`
+	NameServers      []string                  `json:"name_servers,omitempty"`
+	Events           []DomainRegistrationEvent `json:"events,omitempty"`
+	DelegationSigned bool                      `json:"delegation_signed"`
+	SourceURL        string                    `json:"source_url,omitempty"`
+	CheckedAt        time.Time                 `json:"checked_at"`
+	ObservedError    string                    `json:"observed_error,omitempty"`
+}
+
+type DomainNetworkAddress struct {
+	Address string   `json:"address"`
+	Prefix  string   `json:"prefix,omitempty"`
+	ASNs    []uint32 `json:"asns,omitempty"`
+}
+
+type DomainASN struct {
+	Number      uint32 `json:"number"`
+	Holder      string `json:"holder,omitempty"`
+	Announced   bool   `json:"announced"`
+	Registry    string `json:"registry,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+type DomainInfrastructureReport struct {
+	Domain         string                 `json:"domain"`
+	Addresses      []DomainNetworkAddress `json:"addresses,omitempty"`
+	ASNs           []DomainASN            `json:"asns,omitempty"`
+	ObservedErrors []string               `json:"observed_errors,omitempty"`
+	CheckedAt      time.Time              `json:"checked_at"`
+}
+
 // Finding é um dado já normalizado e deduplicado, pronto pra entrar na correlação.
 type Finding struct {
 	Type         string               `json:"type"` // ex: "email", "username", "breach", "profile_url"
@@ -336,26 +379,28 @@ type PivotProgress struct {
 
 // Job representa uma investigação completa, do disparo até o relatório final.
 type Job struct {
-	ID            string             `json:"id"`
-	Target        string             `json:"target"`
-	TargetType    TargetType         `json:"target_type"`
-	Person        *PersonTarget      `json:"person,omitempty"`
-	Status        JobStatus          `json:"status"`
-	CreatedAt     time.Time          `json:"created_at"`
-	UpdatedAt     time.Time          `json:"updated_at"`
-	Raw           []ModuleResult     `json:"raw,omitempty"`
-	Findings      []Finding          `json:"findings,omitempty"`
-	Evidence      []Evidence         `json:"evidence,omitempty"`
-	Candidates    []PersonCandidate  `json:"candidates,omitempty"`
-	BreachReport  *EmailBreachReport `json:"breach_report,omitempty"`
-	EmailAnalysis *EmailAnalysis     `json:"email_analysis,omitempty"`
-	CPFReport     *CPFReport         `json:"cpf_report,omitempty"`
-	CNPJReport    *CNPJReport        `json:"cnpj_report,omitempty"`
-	DomainDNS     *DomainDNSReport   `json:"domain_dns,omitempty"`
-	DomainWeb     *DomainWebReport   `json:"domain_web,omitempty"`
-	Progress      JobProgress        `json:"progress"`
-	Pivots        PivotProgress      `json:"pivots"`
-	Error         string             `json:"error,omitempty"`
+	ID            string                      `json:"id"`
+	Target        string                      `json:"target"`
+	TargetType    TargetType                  `json:"target_type"`
+	Person        *PersonTarget               `json:"person,omitempty"`
+	Status        JobStatus                   `json:"status"`
+	CreatedAt     time.Time                   `json:"created_at"`
+	UpdatedAt     time.Time                   `json:"updated_at"`
+	Raw           []ModuleResult              `json:"raw,omitempty"`
+	Findings      []Finding                   `json:"findings,omitempty"`
+	Evidence      []Evidence                  `json:"evidence,omitempty"`
+	Candidates    []PersonCandidate           `json:"candidates,omitempty"`
+	BreachReport  *EmailBreachReport          `json:"breach_report,omitempty"`
+	EmailAnalysis *EmailAnalysis              `json:"email_analysis,omitempty"`
+	CPFReport     *CPFReport                  `json:"cpf_report,omitempty"`
+	CNPJReport    *CNPJReport                 `json:"cnpj_report,omitempty"`
+	DomainDNS     *DomainDNSReport            `json:"domain_dns,omitempty"`
+	DomainWeb     *DomainWebReport            `json:"domain_web,omitempty"`
+	DomainRDAP    *DomainRegistrationReport   `json:"domain_rdap,omitempty"`
+	DomainNetwork *DomainInfrastructureReport `json:"domain_network,omitempty"`
+	Progress      JobProgress                 `json:"progress"`
+	Pivots        PivotProgress               `json:"pivots"`
+	Error         string                      `json:"error,omitempty"`
 }
 
 // UsernameProfile registra o resultado de uma plataforma individual. Manter

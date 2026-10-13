@@ -30,27 +30,29 @@ func ParseView(value string) (View, error) {
 }
 
 type Document struct {
-	SchemaVersion string                    `json:"schema_version"`
-	View          View                      `json:"view"`
-	Title         string                    `json:"title"`
-	GeneratedAt   time.Time                 `json:"generated_at"`
-	Investigation Investigation             `json:"investigation"`
-	Summary       Summary                   `json:"summary"`
-	Findings      []Finding                 `json:"findings,omitempty"`
-	Evidence      []models.Evidence         `json:"evidence,omitempty"`
-	Candidates    []models.PersonCandidate  `json:"candidates,omitempty"`
-	Modules       []Module                  `json:"modules,omitempty"`
-	Timeline      []TimelineEvent           `json:"timeline"`
-	Sources       []Source                  `json:"sources,omitempty"`
-	Warnings      []string                  `json:"warnings"`
-	Pivots        models.PivotProgress      `json:"pivots"`
-	EmailAnalysis *models.EmailAnalysis     `json:"email_analysis,omitempty"`
-	EmailProfiles []models.EmailProfile     `json:"email_profiles,omitempty"`
-	BreachReport  *models.EmailBreachReport `json:"breach_report,omitempty"`
-	CPFReport     *models.CPFReport         `json:"cpf_report,omitempty"`
-	CNPJReport    *models.CNPJReport        `json:"cnpj_report,omitempty"`
-	DomainDNS     *models.DomainDNSReport   `json:"domain_dns,omitempty"`
-	DomainWeb     *models.DomainWebReport   `json:"domain_web,omitempty"`
+	SchemaVersion string                             `json:"schema_version"`
+	View          View                               `json:"view"`
+	Title         string                             `json:"title"`
+	GeneratedAt   time.Time                          `json:"generated_at"`
+	Investigation Investigation                      `json:"investigation"`
+	Summary       Summary                            `json:"summary"`
+	Findings      []Finding                          `json:"findings,omitempty"`
+	Evidence      []models.Evidence                  `json:"evidence,omitempty"`
+	Candidates    []models.PersonCandidate           `json:"candidates,omitempty"`
+	Modules       []Module                           `json:"modules,omitempty"`
+	Timeline      []TimelineEvent                    `json:"timeline"`
+	Sources       []Source                           `json:"sources,omitempty"`
+	Warnings      []string                           `json:"warnings"`
+	Pivots        models.PivotProgress               `json:"pivots"`
+	EmailAnalysis *models.EmailAnalysis              `json:"email_analysis,omitempty"`
+	EmailProfiles []models.EmailProfile              `json:"email_profiles,omitempty"`
+	BreachReport  *models.EmailBreachReport          `json:"breach_report,omitempty"`
+	CPFReport     *models.CPFReport                  `json:"cpf_report,omitempty"`
+	CNPJReport    *models.CNPJReport                 `json:"cnpj_report,omitempty"`
+	DomainDNS     *models.DomainDNSReport            `json:"domain_dns,omitempty"`
+	DomainWeb     *models.DomainWebReport            `json:"domain_web,omitempty"`
+	DomainRDAP    *models.DomainRegistrationReport   `json:"domain_rdap,omitempty"`
+	DomainNetwork *models.DomainInfrastructureReport `json:"domain_network,omitempty"`
 }
 
 type Investigation struct {
@@ -125,6 +127,8 @@ func Build(job *models.Job, view View, generatedAt time.Time) Document {
 		CNPJReport:    cloneCNPJReport(job.CNPJReport),
 		DomainDNS:     cloneDomainDNSReport(job.DomainDNS),
 		DomainWeb:     cloneDomainWebReport(job.DomainWeb),
+		DomainRDAP:    cloneDomainRegistrationReport(job.DomainRDAP),
+		DomainNetwork: cloneDomainInfrastructureReport(job.DomainNetwork),
 		Warnings:      reportWarnings(job),
 		Pivots:        job.Pivots,
 	}
@@ -190,7 +194,7 @@ func explainConfidence(findingType string, confidence float64) (string, string) 
 		return "baixa", "Username derivado do email; não confirma que a conta pertença ao titular."
 	case "subdomain":
 		return label, "O subdomínio representa infraestrutura pública e não identifica uma pessoa."
-	case "domain", "cname", "ip_address", "mail_server", "name_server", "website_url":
+	case "domain", "cname", "ip_address", "mail_server", "name_server", "website_url", "network_prefix", "asn":
 		return label, "O DNS indica infraestrutura pública, mas serviços com DNS curinga também respondem para nomes sem site publicado."
 	case "profile_url":
 		if confidence < 0.9 {
@@ -387,6 +391,31 @@ func cloneDomainWebReport(value *models.DomainWebReport) *models.DomainWebReport
 	copy.SecurityTXT.Values = append([]string(nil), value.SecurityTXT.Values...)
 	copy.RobotsTXT.Values = append([]string(nil), value.RobotsTXT.Values...)
 	copy.Sitemap.Values = append([]string(nil), value.Sitemap.Values...)
+	return &copy
+}
+
+func cloneDomainRegistrationReport(value *models.DomainRegistrationReport) *models.DomainRegistrationReport {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	copy.Statuses = append([]string(nil), value.Statuses...)
+	copy.NameServers = append([]string(nil), value.NameServers...)
+	copy.Events = append([]models.DomainRegistrationEvent(nil), value.Events...)
+	return &copy
+}
+
+func cloneDomainInfrastructureReport(value *models.DomainInfrastructureReport) *models.DomainInfrastructureReport {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	copy.Addresses = append([]models.DomainNetworkAddress(nil), value.Addresses...)
+	for index := range copy.Addresses {
+		copy.Addresses[index].ASNs = append([]uint32(nil), value.Addresses[index].ASNs...)
+	}
+	copy.ASNs = append([]models.DomainASN(nil), value.ASNs...)
+	copy.ObservedErrors = append([]string(nil), value.ObservedErrors...)
 	return &copy
 }
 

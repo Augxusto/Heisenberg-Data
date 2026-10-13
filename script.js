@@ -484,7 +484,7 @@ function renderResults(job) {
     }
 
     if (job.target_type === "domain") {
-        renderDomainReport(job.domain_dns, job.domain_web, job.findings || []);
+        renderDomainReport(job.domain_dns, job.domain_web, job.domain_rdap, job.domain_network, job.findings || []);
         return;
     }
 
@@ -663,7 +663,7 @@ function renderCaseWorkspace(job) {
 }
 
 
-function renderDomainReport(dns, web, findings) {
+function renderDomainReport(dns, web, registration, network, findings) {
 
     const tabs = document.createElement("div");
     tabs.className = "result-tabs";
@@ -671,6 +671,7 @@ function renderDomainReport(dns, web, findings) {
     const panelSpecs = [
         ["Visão geral", "domain-overview-panel"],
         ["DNS", "domain-dns-panel"],
+        ["Registro e rede", "domain-network-panel"],
         ["Web e TLS", "domain-web-panel"],
         ["Arquivos públicos", "domain-files-panel"],
         ["Hosts relacionados (" + findings.filter(function (item) { return item.type === "subdomain"; }).length + ")", "domain-hosts-panel"]
@@ -696,17 +697,18 @@ function renderDomainReport(dns, web, findings) {
         tabs.appendChild(item.button);
     });
 
-    renderDomainOverview(items[0].panel, dns, web);
+    renderDomainOverview(items[0].panel, dns, web, registration, network);
     renderDomainDNS(items[1].panel, dns);
-    renderDomainWeb(items[2].panel, web);
-    renderDomainPublicFiles(items[3].panel, web);
-    renderDomainHosts(items[4].panel, findings);
+    renderDomainRegistrationNetwork(items[2].panel, registration, network);
+    renderDomainWeb(items[3].panel, web);
+    renderDomainPublicFiles(items[4].panel, web);
+    renderDomainHosts(items[5].panel, findings);
     resultsContainer.appendChild(tabs);
     items.forEach(function (item) { resultsContainer.appendChild(item.panel); });
 }
 
 
-function renderDomainOverview(container, dns, web) {
+function renderDomainOverview(container, dns, web, registration, network) {
 
     const card = document.createElement("article");
     card.className = "result-card domain-overview";
@@ -722,12 +724,66 @@ function renderDomainOverview(container, dns, web) {
     appendBreachMetric(metrics, "TLS", web && web.tls && web.tls.observed ? web.tls.version : "não observado");
     appendBreachMetric(metrics, "DNSSEC", dns && dns.dnssec_status ? dns.dnssec_status : "desconhecido");
     appendBreachMetric(metrics, "Email", dns && dns.mx && dns.mx.length ? dns.mx.length + " MX" : "sem MX observado");
+    appendBreachMetric(metrics, "Registro", registration && registration.found ? (registration.registrar || "RDAP localizado") : "não observado");
+    appendBreachMetric(metrics, "Rede", network && network.asns && network.asns.length ? network.asns.map(function (item) { return "AS" + item.number; }).join(", ") : "sem ASN observado");
     card.appendChild(metrics);
     const note = document.createElement("p");
     note.className = "breach-message";
     note.textContent = "Dados observados diretamente no DNS e no endpoint público do domínio. Ausência de registro não prova que o serviço não exista.";
     card.appendChild(note);
     container.appendChild(card);
+}
+
+
+function renderDomainRegistrationNetwork(container, registration, network) {
+
+    if (!registration && !network) {
+        appendDomainEmpty(container, "Nenhum dado cadastral ou de roteamento foi observado.");
+        return;
+    }
+    if (registration) {
+        const eventLabels = {
+            registration: "Registro inicial",
+            expiration: "Expiração",
+            "last changed": "Última alteração",
+            "last update of RDAP database": "Atualização da base RDAP"
+        };
+        const registrationRows = [
+            ["Estado", registration.found ? "localizado" : "não localizado"],
+            ["Domínio registrado", registration.registered_domain],
+            ["Registrar", registration.registrar], ["ID do registrar", registration.registrar_handle],
+            ["Handle", registration.handle], ["Status", (registration.statuses || []).join("\n")],
+            ["Delegação DNSSEC", registration.delegation_signed ? "assinada" : "não informada como assinada"],
+            ["Servidores DNS", (registration.name_servers || []).join("\n")], ["URL", registration.source_url]
+        ];
+        (registration.events || []).forEach(function (event) {
+            registrationRows.push([eventLabels[event.action] || event.action, formatDomainDate(event.date)]);
+        });
+        if (registration.observed_error) {
+            registrationRows.push(["Observação", registration.observed_error]);
+        }
+        appendDomainSection(container, "Registro do domínio · RDAP", registrationRows, true);
+    }
+    if (network) {
+        const addressRows = (network.addresses || []).map(function (item) {
+            const route = [item.prefix, (item.asns || []).map(function (asn) { return "AS" + asn; }).join(", ")].filter(Boolean).join(" · ");
+            return [item.address, route || "sem rota observada"];
+        });
+        appendDomainSection(container, "Endereços e prefixos", addressRows);
+        const asnRows = (network.asns || []).map(function (item) {
+            const details = [item.holder, item.registry, item.announced ? "anunciado" : "não anunciado"].filter(Boolean).join(" · ");
+            return ["AS" + item.number, details || item.description];
+        });
+        appendDomainSection(container, "Sistemas autônomos", asnRows);
+		if (network.observed_errors && network.observed_errors.length) {
+			appendDomainSection(container, "Falhas parciais", [["Observações", network.observed_errors.join("\n")]]);
+		}
+    }
+
+    const note = document.createElement("div");
+    note.className = "breach-disclaimer";
+    note.textContent = "O RDAP é usado somente para metadados técnicos do registro. Contatos pessoais de registrantes não são mantidos nem exibidos.";
+    container.appendChild(note);
 }
 
 

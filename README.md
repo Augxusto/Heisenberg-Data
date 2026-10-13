@@ -50,6 +50,9 @@ Plataformas consultadas:
 - Verifica a publicação de `/.well-known/security.txt`, `robots.txt` e `sitemap.xml`, exibindo apenas metadados úteis e limitados.
 - Bloqueia IPs privados, loopback, link-local e CGNAT inclusive após redirecionamentos, evitando acesso à rede interna pelo coletor web.
 - Organiza o resultado em abas próprias de visão geral, DNS, Web/TLS, arquivos públicos e hosts relacionados.
+- Descobre o servidor RDAP autoritativo pelo bootstrap oficial da IANA e conserva somente registrar, status, datas, nameservers e estado da delegação DNSSEC; contatos pessoais são descartados.
+- Liga até seis endereços públicos do domínio aos prefixos e ASNs observados pelo RIPEstat, incluindo titular técnico, registro regional e estado de anúncio.
+- Preserva no caso local a cadeia `domínio → IP → prefixo → ASN`, evitando nós de infraestrutura soltos ou duplicados no grafo.
 - Consulta `crt.sh` em JSON e a API pública de emissões do CertSpotter.
 - Extrai nomes DNS dos certificados, inclusive valores multilinha.
 - Normaliza para minúsculas e remove duplicatas.
@@ -178,6 +181,8 @@ O XposedOrNot recebe o email completo na URL. Use essa consulta somente para ema
 | DNS público pelo resolvedor do sistema | Validação do recebimento de email pelo domínio | Não | Registros `MX` com fallback `A`/`AAAA` |
 | Cloudflare DNS over HTTPS | Inventário DNS e postura de segurança do domínio | Não | Consulta JSON de registros públicos |
 | Site do domínio | HTTP, TLS e arquivos públicos padronizados | Não | `/`, `/.well-known/security.txt`, `/robots.txt` e `/sitemap.xml` |
+| IANA RDAP Bootstrap + RDAP autoritativo | Metadados técnicos do registro de domínio | Não | `dns.json` e consulta `domain/{nome}` |
+| RIPEstat Data API | Prefixo anunciado e ASN dos IPs públicos | Não | `network-info` e `as-overview` |
 | XposedOrNot API v1 | Exposição conhecida de emails e catálogo de incidentes | Não no uso pessoal de baixo volume | `/v1/check-email/{email}` e `/v1/breaches` |
 | Sites públicos de perfil | Verificação de usernames | Conforme cada plataforma | URLs públicas dos perfis |
 

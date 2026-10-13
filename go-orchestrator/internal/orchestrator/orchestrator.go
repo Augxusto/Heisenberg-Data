@@ -5,6 +5,7 @@ package orchestrator
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"net/url"
 	"strings"
@@ -167,6 +168,14 @@ func (o *Orchestrator) GetJob(id string) (*models.Job, bool) {
 		reportCopy := cloneDomainWebReport(*job.DomainWeb)
 		snapshot.DomainWeb = &reportCopy
 	}
+	if job.DomainRDAP != nil {
+		reportCopy := cloneDomainRegistrationReport(*job.DomainRDAP)
+		snapshot.DomainRDAP = &reportCopy
+	}
+	if job.DomainNetwork != nil {
+		reportCopy := cloneDomainInfrastructureReport(*job.DomainNetwork)
+		snapshot.DomainNetwork = &reportCopy
+	}
 	return &snapshot, true
 }
 
@@ -242,6 +251,8 @@ func (o *Orchestrator) runJob(jobID string) {
 		storedJob.CNPJReport = extractCNPJReport(results)
 		storedJob.DomainDNS = extractDomainDNSReport(results)
 		storedJob.DomainWeb = extractDomainWebReport(results)
+		storedJob.DomainRDAP = extractDomainRegistrationReport(results)
+		storedJob.DomainNetwork = extractDomainInfrastructureReport(results)
 		if target.Type == models.TargetPerson && target.Person != nil {
 			storedJob.Candidates = ResolvePeople(*target.Person, storedJob.Evidence)
 		}
@@ -580,6 +591,28 @@ func normalize(results []models.ModuleResult) []models.Finding {
 				})
 			}
 
+		case models.DomainInfrastructureReport:
+			for _, address := range data.Addresses {
+				if address.Prefix == "" {
+					continue
+				}
+				findings = append(findings, models.Finding{
+					Type: "network_prefix", Value: address.Prefix, Sources: []string{r.Source},
+					Confidence: 0.8, State: models.EvidenceObserved, FetchedAt: r.FetchedAt,
+				})
+			}
+			for _, asn := range data.ASNs {
+				findings = append(findings, models.Finding{
+					Type: "asn", Value: fmt.Sprintf("AS%d", asn.Number), Sources: []string{r.Source},
+					Confidence: 0.8, State: models.EvidenceObserved, FetchedAt: r.FetchedAt,
+				})
+			}
+
+		case models.DomainRegistrationReport:
+			// Dados cadastrais técnicos ficam no dossiê; contatos do RDAP não
+			// são transformados em achados nem pivôs.
+			continue
+
 		case models.EmailBreachReport:
 			// Exposição fica em uma seção própria do relatório e nunca entra no
 			// score de identidade ou reputação.
@@ -729,6 +762,26 @@ func extractDomainWebReport(results []models.ModuleResult) *models.DomainWebRepo
 	return nil
 }
 
+func extractDomainRegistrationReport(results []models.ModuleResult) *models.DomainRegistrationReport {
+	for _, result := range results {
+		if report, ok := result.Data.(models.DomainRegistrationReport); ok {
+			copy := cloneDomainRegistrationReport(report)
+			return &copy
+		}
+	}
+	return nil
+}
+
+func extractDomainInfrastructureReport(results []models.ModuleResult) *models.DomainInfrastructureReport {
+	for _, result := range results {
+		if report, ok := result.Data.(models.DomainInfrastructureReport); ok {
+			copy := cloneDomainInfrastructureReport(report)
+			return &copy
+		}
+	}
+	return nil
+}
+
 func cloneDomainDNSReport(report models.DomainDNSReport) models.DomainDNSReport {
 	report.IPv4 = append([]string(nil), report.IPv4...)
 	report.IPv6 = append([]string(nil), report.IPv6...)
@@ -750,6 +803,23 @@ func cloneDomainWebReport(report models.DomainWebReport) models.DomainWebReport 
 	report.SecurityTXT.Values = append([]string(nil), report.SecurityTXT.Values...)
 	report.RobotsTXT.Values = append([]string(nil), report.RobotsTXT.Values...)
 	report.Sitemap.Values = append([]string(nil), report.Sitemap.Values...)
+	return report
+}
+
+func cloneDomainRegistrationReport(report models.DomainRegistrationReport) models.DomainRegistrationReport {
+	report.Statuses = append([]string(nil), report.Statuses...)
+	report.NameServers = append([]string(nil), report.NameServers...)
+	report.Events = append([]models.DomainRegistrationEvent(nil), report.Events...)
+	return report
+}
+
+func cloneDomainInfrastructureReport(report models.DomainInfrastructureReport) models.DomainInfrastructureReport {
+	report.Addresses = append([]models.DomainNetworkAddress(nil), report.Addresses...)
+	for index := range report.Addresses {
+		report.Addresses[index].ASNs = append([]uint32(nil), report.Addresses[index].ASNs...)
+	}
+	report.ASNs = append([]models.DomainASN(nil), report.ASNs...)
+	report.ObservedErrors = append([]string(nil), report.ObservedErrors...)
 	return report
 }
 

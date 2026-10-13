@@ -94,6 +94,28 @@
         }).slice(0, 50) : [];
     }
 
+    function copyDomainNetwork(network) {
+        if (!network || typeof network !== "object") {
+            return null;
+        }
+        return {
+            addresses: Array.isArray(network.addresses) ? network.addresses.map(function (item) {
+                return {
+                    address: cleanText(item.address).slice(0, 80),
+                    prefix: cleanText(item.prefix).slice(0, 80),
+                    asns: Array.isArray(item.asns) ? item.asns.map(Number).filter(Number.isFinite).slice(0, 8) : []
+                };
+            }).filter(function (item) { return item.address; }).slice(0, 12) : [],
+            asns: Array.isArray(network.asns) ? network.asns.map(function (item) {
+                return {
+                    number: Number(item.number) || 0,
+                    holder: cleanText(item.holder).slice(0, 240),
+                    registry: cleanText(item.registry).slice(0, 80)
+                };
+            }).filter(function (item) { return item.number > 0; }).slice(0, 12) : []
+        };
+    }
+
     function snapshotInvestigation(job, profiles) {
         if (!job || !job.id || !job.target_type) {
             throw new Error("Investigação inválida para inclusão no caso.");
@@ -125,7 +147,8 @@
                 domain: cleanText(job.email_analysis.domain).slice(0, 320),
                 domain_type: cleanText(job.email_analysis.domain_type).slice(0, 120),
                 username_candidate: cleanText(job.email_analysis.username_candidate).slice(0, 160)
-            } : null
+            } : null,
+            domain_network: copyDomainNetwork(job.domain_network)
         };
     }
 
@@ -152,6 +175,7 @@
             domain_type: cleanText(item.email.domain_type).slice(0, 120),
             username_candidate: cleanText(item.email.username_candidate).slice(0, 160)
         } : null;
+		const domainNetwork = copyDomainNetwork(item.domain_network);
 
         return {
             id: cleanText(item.id, makeId("investigation")),
@@ -164,7 +188,8 @@
             profiles: copyProfiles(item.profiles),
             cpf: cpf,
             cnpj: cnpj,
-            email: email
+            email: email,
+            domain_network: domainNetwork
         };
     }
 
@@ -264,7 +289,10 @@
             legal_name: "razão social",
             trade_name: "nome comercial",
             username: "nome de usuário",
-            username_candidate: "possível nome de usuário"
+            username_candidate: "possível nome de usuário",
+            ip_address: "resolve para",
+            network_prefix: "pertence ao prefixo",
+            asn: "anunciado por"
         }[type] || "evidência pública";
     }
 
@@ -296,8 +324,12 @@
             const profileURLs = new Set((investigation.profiles || []).map(function (profile) {
                 return cleanText(profile.profile_url).toLowerCase();
             }).filter(Boolean));
+			const hasNetworkChain = investigation.domain_network && investigation.domain_network.addresses.length;
 
             (investigation.findings || []).forEach(function (finding, index) {
+				if (hasNetworkChain && ["ip_address", "network_prefix", "asn"].includes(finding.type)) {
+					return;
+				}
                 if (finding.type === "profile_url" && profileURLs.has(cleanText(finding.value).toLowerCase())) {
                     return;
                 }
@@ -314,6 +346,27 @@
                 );
                 connect(targetId, findingId, findingRelationshipLabel(finding.type), finding.state);
             });
+
+			if (hasNetworkChain) {
+				const asnDetails = new Map((investigation.domain_network.asns || []).map(function (item) {
+					return [item.number, item];
+				}));
+				investigation.domain_network.addresses.forEach(function (address) {
+					const ipId = graphNode(nodes, "ip:" + address.address, address.address, "entity", "endereço IP público");
+					connect(targetId, ipId, "resolve para", "observed");
+					let parentId = ipId;
+					if (address.prefix) {
+						const prefixId = graphNode(nodes, "prefix:" + address.prefix, address.prefix, "entity", "prefixo de rede");
+						connect(ipId, prefixId, "pertence ao prefixo", "observed");
+						parentId = prefixId;
+					}
+					(address.asns || []).forEach(function (number) {
+						const details = asnDetails.get(number) || {};
+						const asnId = graphNode(nodes, "asn:" + number, "AS" + number, "entity", details.holder || details.registry || "sistema autônomo");
+						connect(parentId, asnId, "anunciado por", "observed");
+					});
+				});
+			}
 
             (investigation.candidates || []).forEach(function (candidate) {
                 const candidateId = graphNode(

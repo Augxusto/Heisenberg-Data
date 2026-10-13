@@ -183,3 +183,28 @@ test("domínio observado no DNS não duplica o próprio alvo no mapa", function 
     assert.equal(graph.nodes.filter(function (node) { return node.label === "project.vercel.app"; }).length, 1);
     assert.ok(graph.edges.some(function (edge) { return edge.label === "aponta via CNAME"; }));
 });
+
+test("infraestrutura do domínio preserva a cadeia IP, prefixo e ASN", function () {
+    let caseFile = cases.createCase("Infraestrutura");
+    caseFile = cases.addInvestigation(caseFile, cases.snapshotInvestigation({
+        id: "job-infra",
+        target_type: "domain",
+        target: "example.com",
+        findings: [
+            { type: "ip_address", value: "1.1.1.1", sources: ["dns_domain"], state: "observed" },
+            { type: "network_prefix", value: "1.1.1.0/24", sources: ["domain_network"], state: "observed" },
+            { type: "asn", value: "AS13335", sources: ["domain_network"], state: "observed" }
+        ],
+        domain_network: {
+            addresses: [{ address: "1.1.1.1", prefix: "1.1.1.0/24", asns: [13335] }],
+            asns: [{ number: 13335, holder: "Cloudflare, Inc.", registry: "ARIN" }]
+        }
+    }));
+    const graph = cases.buildGraph(caseFile);
+    const labels = graph.edges.map(function (edge) { return edge.label; });
+    assert.ok(labels.includes("resolve para"));
+    assert.ok(labels.includes("pertence ao prefixo"));
+    assert.ok(labels.includes("anunciado por"));
+    assert.equal(graph.nodes.filter(function (node) { return node.label === "1.1.1.1"; }).length, 1);
+    assert.equal(graph.nodes.find(function (node) { return node.label === "AS13335"; }).detail, "Cloudflare, Inc.");
+});

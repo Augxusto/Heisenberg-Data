@@ -33,6 +33,10 @@ type DomainWebCollector struct {
 }
 
 func NewDomainWebCollector() *DomainWebCollector {
+	return &DomainWebCollector{client: newSafePublicHTTPClient(12 * time.Second)}
+}
+
+func newSafePublicHTTPClient(timeout time.Duration) *http.Client {
 	transport := &http.Transport{
 		Proxy:                 http.ProxyFromEnvironment,
 		DialContext:           safePublicDial,
@@ -40,7 +44,7 @@ func NewDomainWebCollector() *DomainWebCollector {
 		ResponseHeaderTimeout: 8 * time.Second,
 		ForceAttemptHTTP2:     true,
 	}
-	return &DomainWebCollector{client: &http.Client{
+	return &http.Client{
 		Transport: transport,
 		Timeout:   12 * time.Second,
 		CheckRedirect: func(request *http.Request, via []*http.Request) error {
@@ -52,7 +56,7 @@ func NewDomainWebCollector() *DomainWebCollector {
 			}
 			return nil
 		},
-	}}
+	}
 }
 
 func (c *DomainWebCollector) Name() string { return "domain_web" }
