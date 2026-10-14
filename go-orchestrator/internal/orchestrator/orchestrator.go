@@ -180,6 +180,10 @@ func (o *Orchestrator) GetJob(id string) (*models.Job, bool) {
 		reportCopy := cloneDomainHistoryReport(*job.DomainHistory)
 		snapshot.DomainHistory = &reportCopy
 	}
+	if job.GitHub != nil {
+		reportCopy := cloneGitHubReport(*job.GitHub)
+		snapshot.GitHub = &reportCopy
+	}
 	return &snapshot, true
 }
 
@@ -258,6 +262,7 @@ func (o *Orchestrator) runJob(jobID string) {
 		storedJob.DomainRDAP = extractDomainRegistrationReport(results)
 		storedJob.DomainNetwork = extractDomainInfrastructureReport(results)
 		storedJob.DomainHistory = extractDomainHistoryReport(results)
+		storedJob.GitHub = extractGitHubReport(results)
 		if target.Type == models.TargetPerson && target.Person != nil {
 			storedJob.Candidates = ResolvePeople(*target.Person, storedJob.Evidence)
 		}
@@ -623,6 +628,14 @@ func normalize(results []models.ModuleResult) []models.Finding {
 			// tratadas como endpoints atuais nem geram fan-out automático.
 			continue
 
+		case models.GitHubIntelligenceReport:
+			if data.Found && data.ProfileURL != "" {
+				findings = append(findings, models.Finding{
+					Type: "profile_url", Value: data.ProfileURL, Sources: []string{r.Source},
+					Confidence: 1, State: models.EvidenceObserved, FetchedAt: r.FetchedAt,
+				})
+			}
+
 		case models.EmailBreachReport:
 			// Exposição fica em uma seção própria do relatório e nunca entra no
 			// score de identidade ou reputação.
@@ -802,6 +815,16 @@ func extractDomainHistoryReport(results []models.ModuleResult) *models.DomainHis
 	return nil
 }
 
+func extractGitHubReport(results []models.ModuleResult) *models.GitHubIntelligenceReport {
+	for _, result := range results {
+		if report, ok := result.Data.(models.GitHubIntelligenceReport); ok {
+			copy := cloneGitHubReport(report)
+			return &copy
+		}
+	}
+	return nil
+}
+
 func cloneDomainDNSReport(report models.DomainDNSReport) models.DomainDNSReport {
 	report.IPv4 = append([]string(nil), report.IPv4...)
 	report.IPv6 = append([]string(nil), report.IPv6...)
@@ -851,6 +874,16 @@ func cloneDomainHistoryReport(report models.DomainHistoryReport) models.DomainHi
 	report.HistoricalHosts = append([]string(nil), report.HistoricalHosts...)
 	report.ObservedErrors = append([]string(nil), report.ObservedErrors...)
 	report.SourceCounts = cloneIntMap(report.SourceCounts)
+	return report
+}
+
+func cloneGitHubReport(report models.GitHubIntelligenceReport) models.GitHubIntelligenceReport {
+	report.Organizations = append([]models.GitHubOrganization(nil), report.Organizations...)
+	report.Repositories = append([]models.GitHubRepository(nil), report.Repositories...)
+	report.Keys = append([]models.GitHubPublicKey(nil), report.Keys...)
+	report.CommitSignatures = append([]models.GitHubCommitSignature(nil), report.CommitSignatures...)
+	report.ObservedErrors = append([]string(nil), report.ObservedErrors...)
+	report.Languages = cloneIntMap(report.Languages)
 	return report
 }
 

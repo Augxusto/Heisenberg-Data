@@ -170,6 +170,15 @@ func (r *pdfRenderer) visualConclusion() {
 }
 
 func (r *pdfRenderer) visualSpecializedAnalysis() {
+	if github := r.document.GitHub; github != nil && github.Found {
+		r.section("GitHub")
+		r.keyValue("Perfil", firstNonEmpty(github.Name, "@"+github.Username))
+		r.keyValue("Conta", github.ProfileURL)
+		r.keyValue("Desde", github.CreatedAt)
+		r.keyValue("Repositórios públicos", fmt.Sprintf("%d", github.PublicRepos))
+		r.keyValue("Organizações públicas", fmt.Sprintf("%d", len(github.Organizations)))
+		r.keyValue("Commits verificados na amostra", fmt.Sprintf("%d", github.VerifiedCommits))
+	}
 	if dns := r.document.DomainDNS; dns != nil {
 		r.section("Domínio")
 		r.keyValue("Endereço", dns.Domain)
@@ -367,6 +376,32 @@ func (r *pdfRenderer) metrics() {
 }
 
 func (r *pdfRenderer) specializedAnalysis() {
+	if github := r.document.GitHub; github != nil {
+		r.section("Inteligência pública do GitHub")
+		r.keyValue("Perfil localizado", yesNo(github.Found))
+		if github.Found {
+			r.keyValue("Username", github.Username)
+			r.keyValue("Nome público", github.Name)
+			r.keyValue("Perfil", github.ProfileURL)
+			r.keyValue("Conta criada", github.CreatedAt)
+			r.keyValue("Conta atualizada", github.UpdatedAt)
+			r.keyValue("Empresa / local", strings.Trim(strings.Join([]string{github.Company, github.Location}, " · "), " ·"))
+			r.keyValue("Organizações públicas", githubOrganizationNames(github.Organizations))
+			r.keyValue("Linguagens na amostra", githubLanguageSummary(github.Languages))
+			r.keyValue("Chaves públicas", fmt.Sprintf("%d identificador(es)", len(github.Keys)))
+			r.keyValue("Assinaturas na amostra", fmt.Sprintf("%d verificadas · %d não verificadas", github.VerifiedCommits, github.UnverifiedCommits))
+			for index, repository := range github.Repositories {
+				if index >= 10 {
+					break
+				}
+				r.keyValue("Repositório", repository.FullName+" · "+repository.Language)
+			}
+			if len(github.ObservedErrors) > 0 {
+				r.inlineWarning("Coleta parcial: " + strings.Join(github.ObservedErrors, " | "))
+			}
+			r.inlineWarning("Esses sinais públicos não confirmam por si só a identidade civil do titular.")
+		}
+	}
 	if dns := r.document.DomainDNS; dns != nil {
 		r.section("Dossiê técnico do domínio")
 		r.keyValue("Domínio", dns.Domain)
@@ -497,6 +532,35 @@ func domainASNNumbers(values []uint32) string {
 		items = append(items, fmt.Sprintf("AS%d", value))
 	}
 	return strings.Join(items, ", ")
+}
+
+func githubOrganizationNames(values []models.GitHubOrganization) string {
+	items := make([]string, 0, len(values))
+	for _, value := range values {
+		if value.Login != "" {
+			items = append(items, value.Login)
+		}
+	}
+	return strings.Join(items, ", ")
+}
+
+func githubLanguageSummary(values map[string]int) string {
+	type languageCount struct {
+		name  string
+		count int
+	}
+	items := make([]languageCount, 0, len(values))
+	for name, count := range values {
+		items = append(items, languageCount{name: name, count: count})
+	}
+	sort.SliceStable(items, func(i, j int) bool {
+		return items[i].count > items[j].count || (items[i].count == items[j].count && items[i].name < items[j].name)
+	})
+	parts := make([]string, 0, len(items))
+	for _, item := range items {
+		parts = append(parts, fmt.Sprintf("%s (%d)", item.name, item.count))
+	}
+	return strings.Join(parts, ", ")
 }
 
 func domainASNLabels(values []models.DomainASN) string {

@@ -507,6 +507,10 @@ function renderResults(job) {
         renderUsernameSummary(usernameProfiles);
     }
 
+    if (job.github) {
+        renderGitHubIntelligence(job.github);
+    }
+
     if ((!job.findings || job.findings.length === 0) && usernameProfiles.length === 0) {
 
         const empty = document.createElement("div");
@@ -2622,6 +2626,192 @@ function renderUsernameSummary(profiles) {
     card.appendChild(text);
     resultsContainer.appendChild(card);
 }
+
+
+function renderGitHubIntelligence(report) {
+
+    const section = document.createElement("section");
+    section.className = "github-intelligence";
+    section.setAttribute("aria-label", "Inteligência pública do GitHub");
+
+    const heading = document.createElement("div");
+    heading.className = "github-intelligence-heading";
+    const title = document.createElement("div");
+    title.className = "github-intelligence-title";
+    title.textContent = "GITHUB / PERFIL PÚBLICO";
+    const state = document.createElement("span");
+    state.className = "github-intelligence-state";
+    state.textContent = report.found ? "localizado" : "não localizado";
+    heading.appendChild(title);
+    heading.appendChild(state);
+    section.appendChild(heading);
+
+    if (!report.found) {
+        const empty = document.createElement("p");
+        empty.className = "github-intelligence-empty";
+        empty.textContent = "Nenhum perfil exato para @" + (report.username || "alvo") + ".";
+        section.appendChild(empty);
+        resultsContainer.appendChild(section);
+        return;
+    }
+
+    const identity = document.createElement("div");
+    identity.className = "github-identity";
+    if (report.avatar_url) {
+        const avatar = document.createElement("img");
+        avatar.className = "github-avatar";
+        avatar.src = report.avatar_url;
+        avatar.alt = "";
+        avatar.loading = "lazy";
+        identity.appendChild(avatar);
+    }
+    const identityText = document.createElement("div");
+    const profile = document.createElement("a");
+    profile.className = "github-profile-link";
+    profile.href = report.profile_url;
+    profile.target = "_blank";
+    profile.rel = "noopener noreferrer";
+    profile.textContent = "@" + report.username;
+    identityText.appendChild(profile);
+    if (report.name) {
+        const name = document.createElement("span");
+        name.className = "github-profile-name";
+        name.textContent = report.name;
+        identityText.appendChild(name);
+    }
+    const context = [report.company, report.location].filter(Boolean);
+    if (context.length) {
+        const metadata = document.createElement("span");
+        metadata.className = "github-profile-meta";
+        metadata.textContent = context.join(" · ");
+        identityText.appendChild(metadata);
+    }
+    identity.appendChild(identityText);
+    section.appendChild(identity);
+
+    const metrics = document.createElement("dl");
+    metrics.className = "github-metrics";
+    [
+        ["repositórios", report.public_repos],
+        ["seguidores", report.followers],
+        ["seguindo", report.following],
+        ["desde", shortDomainDate(report.created_at)]
+    ].forEach(function (entry) {
+        const group = document.createElement("div");
+        const value = document.createElement("dd");
+        value.textContent = String(entry[1]);
+        const label = document.createElement("dt");
+        label.textContent = entry[0];
+        group.appendChild(value);
+        group.appendChild(label);
+        metrics.appendChild(group);
+    });
+    section.appendChild(metrics);
+
+    if (report.bio) {
+        appendGitHubBlock(section, "BIO", report.bio);
+    }
+
+    const organizations = report.organizations || [];
+    if (organizations.length) {
+        const links = document.createElement("div");
+        links.className = "github-inline-list";
+        organizations.forEach(function (organization) {
+            const link = document.createElement("a");
+            link.href = organization.url || ("https://github.com/" + organization.login);
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            link.textContent = organization.login;
+            links.appendChild(link);
+        });
+        appendGitHubBlock(section, "ORGANIZAÇÕES PÚBLICAS", links);
+    }
+
+    const languageEntries = Object.entries(report.languages || {}).sort(function (left, right) {
+        return right[1] - left[1] || left[0].localeCompare(right[0]);
+    });
+    if (languageEntries.length) {
+        const languages = document.createElement("div");
+        languages.className = "github-language-list";
+        languageEntries.forEach(function (entry) {
+            const item = document.createElement("span");
+            item.textContent = entry[0] + " " + entry[1];
+            languages.appendChild(item);
+        });
+        appendGitHubBlock(section, "LINGUAGENS · REPOSITÓRIOS PRÓPRIOS NA AMOSTRA", languages);
+    }
+
+    const repositories = (report.repositories || []).slice(0, 10);
+    if (repositories.length) {
+        const list = document.createElement("ol");
+        list.className = "github-repository-list";
+        repositories.forEach(function (repository) {
+            const item = document.createElement("li");
+            const link = document.createElement("a");
+            link.href = repository.url;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            link.textContent = repository.name;
+            const meta = document.createElement("span");
+            meta.textContent = [repository.language, "★ " + repository.stars, "forks " + repository.forks, repository.fork ? "fork" : "próprio", repository.archived ? "arquivado" : ""].filter(Boolean).join(" · ");
+            item.appendChild(link);
+            item.appendChild(meta);
+            list.appendChild(item);
+        });
+        appendGitHubBlock(section, "REPOSITÓRIOS RECENTES · AMOSTRA", list);
+    }
+
+    const keys = report.keys || [];
+    if (keys.length) {
+        const keyList = document.createElement("ul");
+        keyList.className = "github-key-list";
+        keys.forEach(function (key) {
+            const item = document.createElement("li");
+            const kind = key.kind === "gpg" ? "GPG" : (key.kind === "ssh_signing" ? "SSH assinatura" : "SSH autenticação");
+            item.textContent = kind + " · " + key.fingerprint + (key.revoked ? " · revogada" : "");
+            keyList.appendChild(item);
+        });
+        appendGitHubBlock(section, "CHAVES PÚBLICAS · IDENTIFICADORES", keyList);
+    }
+
+    const signatures = report.commit_signatures || [];
+    const signatureText = signatures.length
+        ? report.verified_commits + " verificado(s) · " + report.unverified_commits + " não verificado(s) · " + signatures.length + " commit(s) na amostra"
+        : "nenhum commit elegível observado na amostra";
+    appendGitHubBlock(section, "ASSINATURAS DE COMMIT", signatureText);
+
+    if (report.observed_errors && report.observed_errors.length) {
+        const errors = document.createElement("p");
+        errors.className = "github-partial-errors";
+        errors.textContent = "coleta parcial · " + report.observed_errors.join(" · ");
+        section.appendChild(errors);
+    }
+
+    const caveat = document.createElement("p");
+    caveat.className = "github-caveat";
+    caveat.textContent = "perfil, organização, chave ou assinatura são sinais públicos; não confirmam por si só a identidade civil";
+    section.appendChild(caveat);
+    resultsContainer.appendChild(section);
+}
+
+
+function appendGitHubBlock(container, label, content) {
+
+    const block = document.createElement("div");
+    block.className = "github-data-block";
+    const heading = document.createElement("h3");
+    heading.textContent = label;
+    block.appendChild(heading);
+    if (typeof content === "string") {
+        const text = document.createElement("p");
+        text.textContent = content;
+        block.appendChild(text);
+    } else {
+        block.appendChild(content);
+    }
+    container.appendChild(block);
+}
+
 
 
 function setSearching(isSearching, label) {

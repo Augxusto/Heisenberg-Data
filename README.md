@@ -78,6 +78,16 @@ O score é heurístico e serve para ordenar candidatos. Não é uma confirmaçã
 
 Achados de perfil também registram correlações exatas de username entre plataformas. A relação informa as fontes independentes e o ajuste aplicado ao score, mas reutilização de username não é tratada como confirmação de identidade civil.
 
+Quando o alvo é um username, a consulta exata ao GitHub também monta um dossiê público compacto:
+
+- dados e datas públicas do perfil, organizações visíveis e até 20 repositórios recentes do próprio usuário;
+- contagem de linguagens nos repositórios próprios da amostra, sem baixar ou executar código;
+- fingerprints de chaves SSH, IDs de chaves GPG e chaves SSH de assinatura publicadas pela conta, sem persistir o material criptográfico bruto;
+- estado de verificação de até cinco commits em cada um dos três repositórios próprios mais recentes e ativos;
+- falhas parciais visíveis quando um endpoint atinge limite ou fica indisponível, preservando o restante do relatório.
+
+A API pública funciona sem chave, mas tem limite baixo. Defina `GITHUB_TOKEN` para aumentar a cota. Chaves, organizações e assinaturas são sinais técnicos e não confirmam sozinhos que duas contas pertençam à mesma pessoa.
+
 ### Pesquisa de exposição de email
 
 - Valida sintaticamente o endereço antes de iniciar o collector.

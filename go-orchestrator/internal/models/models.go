@@ -378,6 +378,73 @@ type CPFReport struct {
 	Message    string    `json:"message"`
 }
 
+type GitHubOrganization struct {
+	Login       string `json:"login"`
+	URL         string `json:"url"`
+	AvatarURL   string `json:"avatar_url,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+type GitHubRepository struct {
+	Name        string `json:"name"`
+	FullName    string `json:"full_name"`
+	URL         string `json:"url"`
+	Description string `json:"description,omitempty"`
+	Language    string `json:"language,omitempty"`
+	Stars       int    `json:"stars"`
+	Forks       int    `json:"forks"`
+	Fork        bool   `json:"fork"`
+	Archived    bool   `json:"archived"`
+	CreatedAt   string `json:"created_at,omitempty"`
+	UpdatedAt   string `json:"updated_at,omitempty"`
+}
+
+type GitHubPublicKey struct {
+	Kind        string `json:"kind"`
+	ID          int64  `json:"id"`
+	Fingerprint string `json:"fingerprint"`
+	CreatedAt   string `json:"created_at,omitempty"`
+	ExpiresAt   string `json:"expires_at,omitempty"`
+	Revoked     bool   `json:"revoked,omitempty"`
+}
+
+type GitHubCommitSignature struct {
+	Repository string `json:"repository"`
+	SHA        string `json:"sha"`
+	URL        string `json:"url"`
+	Verified   bool   `json:"verified"`
+	Reason     string `json:"reason,omitempty"`
+	Date       string `json:"date,omitempty"`
+}
+
+// GitHubIntelligenceReport reúne apenas metadados públicos. Chaves são
+// representadas por fingerprint/ID; o material criptográfico não é persistido.
+type GitHubIntelligenceReport struct {
+	Found             bool                    `json:"found"`
+	Username          string                  `json:"username"`
+	Name              string                  `json:"name,omitempty"`
+	ProfileURL        string                  `json:"profile_url,omitempty"`
+	AvatarURL         string                  `json:"avatar_url,omitempty"`
+	Bio               string                  `json:"bio,omitempty"`
+	Company           string                  `json:"company,omitempty"`
+	Location          string                  `json:"location,omitempty"`
+	Blog              string                  `json:"blog,omitempty"`
+	Followers         int                     `json:"followers"`
+	Following         int                     `json:"following"`
+	PublicRepos       int                     `json:"public_repos"`
+	CreatedAt         string                  `json:"created_at,omitempty"`
+	UpdatedAt         string                  `json:"updated_at,omitempty"`
+	Organizations     []GitHubOrganization    `json:"organizations,omitempty"`
+	Repositories      []GitHubRepository      `json:"repositories,omitempty"`
+	Languages         map[string]int          `json:"languages,omitempty"`
+	Keys              []GitHubPublicKey       `json:"keys,omitempty"`
+	CommitSignatures  []GitHubCommitSignature `json:"commit_signatures,omitempty"`
+	VerifiedCommits   int                     `json:"verified_commits"`
+	UnverifiedCommits int                     `json:"unverified_commits"`
+	CheckedAt         time.Time               `json:"checked_at"`
+	ObservedErrors    []string                `json:"observed_errors,omitempty"`
+}
+
 // JobProgress permite que a interface acompanhe coletores demorados sem
 // esperar o relatório inteiro ficar pronto.
 type JobProgress struct {
@@ -425,6 +492,7 @@ type Job struct {
 	DomainRDAP    *DomainRegistrationReport   `json:"domain_rdap,omitempty"`
 	DomainNetwork *DomainInfrastructureReport `json:"domain_network,omitempty"`
 	DomainHistory *DomainHistoryReport        `json:"domain_history,omitempty"`
+	GitHub        *GitHubIntelligenceReport   `json:"github,omitempty"`
 	Progress      JobProgress                 `json:"progress"`
 	Pivots        PivotProgress               `json:"pivots"`
 	Error         string                      `json:"error,omitempty"`

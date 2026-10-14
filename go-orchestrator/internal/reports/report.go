@@ -54,6 +54,7 @@ type Document struct {
 	DomainRDAP    *models.DomainRegistrationReport   `json:"domain_rdap,omitempty"`
 	DomainNetwork *models.DomainInfrastructureReport `json:"domain_network,omitempty"`
 	DomainHistory *models.DomainHistoryReport        `json:"domain_history,omitempty"`
+	GitHub        *models.GitHubIntelligenceReport   `json:"github,omitempty"`
 }
 
 type Investigation struct {
@@ -131,6 +132,7 @@ func Build(job *models.Job, view View, generatedAt time.Time) Document {
 		DomainRDAP:    cloneDomainRegistrationReport(job.DomainRDAP),
 		DomainNetwork: cloneDomainInfrastructureReport(job.DomainNetwork),
 		DomainHistory: cloneDomainHistoryReport(job.DomainHistory),
+		GitHub:        cloneGitHubReport(job.GitHub),
 		Warnings:      reportWarnings(job),
 		Pivots:        job.Pivots,
 	}
@@ -302,6 +304,9 @@ func reportWarnings(job *models.Job) []string {
 	if job.TargetType == models.TargetCPF {
 		warnings = append(warnings, "A validação de CPF verifica somente formato e dígitos verificadores; não confirma existência, situação cadastral ou identidade.")
 	}
+	if job.GitHub != nil && job.GitHub.Found {
+		warnings = append(warnings, "Metadados, organizações, chaves e assinaturas públicas do GitHub são sinais técnicos; isoladamente, não confirmam identidade civil.")
+	}
 	if job.Pivots.SkippedBudget > 0 {
 		warnings = append(warnings, fmt.Sprintf("%d pivô(s) foram ignorados porque o orçamento da investigação foi atingido.", job.Pivots.SkippedBudget))
 	}
@@ -435,6 +440,25 @@ func cloneDomainHistoryReport(value *models.DomainHistoryReport) *models.DomainH
 	copy.SourceCounts = make(map[string]int, len(value.SourceCounts))
 	for source, count := range value.SourceCounts {
 		copy.SourceCounts[source] = count
+	}
+	return &copy
+}
+
+func cloneGitHubReport(value *models.GitHubIntelligenceReport) *models.GitHubIntelligenceReport {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	copy.Organizations = append([]models.GitHubOrganization(nil), value.Organizations...)
+	copy.Repositories = append([]models.GitHubRepository(nil), value.Repositories...)
+	copy.Keys = append([]models.GitHubPublicKey(nil), value.Keys...)
+	copy.CommitSignatures = append([]models.GitHubCommitSignature(nil), value.CommitSignatures...)
+	copy.ObservedErrors = append([]string(nil), value.ObservedErrors...)
+	if value.Languages != nil {
+		copy.Languages = make(map[string]int, len(value.Languages))
+		for language, count := range value.Languages {
+			copy.Languages[language] = count
+		}
 	}
 	return &copy
 }

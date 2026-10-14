@@ -3587,6 +3587,240 @@ a.domain-history-url:focus-visible {
     }
 }
 
+/* GitHub: dossiê compacto, com hierarquia de ferramenta e sem grade de cards. */
+.github-intelligence {
+    margin: 0.9rem 0;
+    padding: 0;
+    border-top: 2px solid #527a68;
+    border-bottom: 1px solid #202e35;
+    color: #bdcbd0;
+    font-family: 'IBM Plex Mono', monospace;
+}
+
+.github-intelligence-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.7rem 0;
+    border-bottom: 1px solid #202e35;
+}
+
+.github-intelligence-title,
+.github-intelligence-state,
+.github-data-block h3 {
+    font: 500 0.65rem 'IBM Plex Mono', monospace;
+    letter-spacing: 0.07em;
+}
+
+.github-intelligence-title {
+    color: #a9c9b0;
+}
+
+.github-intelligence-state {
+    color: #71838a;
+    text-transform: uppercase;
+}
+
+.github-intelligence-empty {
+    margin: 0;
+    padding: 1rem 0;
+    color: #71838a;
+    font-size: 0.72rem;
+}
+
+.github-identity {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    padding: 0.9rem 0;
+}
+
+.github-avatar {
+    width: 42px;
+    height: 42px;
+    border: 1px solid #31434a;
+    border-radius: 2px;
+    object-fit: cover;
+}
+
+.github-identity > div {
+    display: grid;
+    gap: 0.15rem;
+}
+
+.github-profile-link {
+    color: #c9d7da;
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.github-profile-link:hover,
+.github-profile-link:focus-visible,
+.github-inline-list a:hover,
+.github-inline-list a:focus-visible,
+.github-repository-list a:hover,
+.github-repository-list a:focus-visible {
+    color: #8cc7d0;
+    text-decoration: underline;
+}
+
+.github-profile-name,
+.github-profile-meta {
+    color: #8a9ba1;
+    font-size: 0.68rem;
+}
+
+.github-metrics {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin: 0;
+    border-top: 1px solid #17262d;
+    border-bottom: 1px solid #17262d;
+}
+
+.github-metrics div {
+    padding: 0.65rem 0.6rem;
+    border-right: 1px solid #17262d;
+}
+
+.github-metrics div:first-child {
+    padding-left: 0;
+}
+
+.github-metrics div:last-child {
+    border-right: 0;
+}
+
+.github-metrics dt,
+.github-metrics dd {
+    margin: 0;
+}
+
+.github-metrics dd {
+    color: #cad5d8;
+    font-size: 0.78rem;
+}
+
+.github-metrics dt {
+    margin-top: 0.2rem;
+    color: #64757c;
+    font-size: 0.58rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.github-data-block {
+    display: grid;
+    grid-template-columns: minmax(9rem, 0.28fr) minmax(0, 1fr);
+    gap: 1rem;
+    padding: 0.7rem 0;
+    border-bottom: 1px solid #17262d;
+}
+
+.github-data-block h3 {
+    margin: 0;
+    color: #687a81;
+    line-height: 1.55;
+}
+
+.github-data-block p {
+    margin: 0;
+    color: #acbdc1;
+    font-size: 0.7rem;
+    line-height: 1.6;
+}
+
+.github-inline-list,
+.github-language-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 0.8rem;
+}
+
+.github-inline-list a,
+.github-repository-list a {
+    color: #80b4bd;
+    font-size: 0.7rem;
+    text-decoration: none;
+}
+
+.github-language-list span {
+    color: #a6b7bb;
+    font-size: 0.68rem;
+}
+
+.github-repository-list,
+.github-key-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.github-repository-list li {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.35rem 0;
+    border-bottom: 1px dotted #23343b;
+}
+
+.github-repository-list li:last-child {
+    border-bottom: 0;
+}
+
+.github-repository-list span,
+.github-key-list li {
+    color: #71838a;
+    font-size: 0.63rem;
+    line-height: 1.55;
+}
+
+.github-key-list li {
+    padding: 0.2rem 0;
+    overflow-wrap: anywhere;
+}
+
+.github-partial-errors,
+.github-caveat {
+    margin: 0;
+    padding: 0.65rem 0;
+    color: #887e69;
+    font: 400 0.61rem 'IBM Plex Mono', monospace;
+    line-height: 1.5;
+}
+
+.github-caveat {
+    color: #5f7077;
+    text-transform: uppercase;
+}
+
+@media (max-width: 680px) {
+    .github-metrics {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .github-metrics div:nth-child(2) {
+        border-right: 0;
+    }
+
+    .github-metrics div:nth-child(-n + 2) {
+        border-bottom: 1px solid #17262d;
+    }
+
+    .github-data-block {
+        grid-template-columns: 1fr;
+        gap: 0.35rem;
+    }
+
+    .github-repository-list li {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 0.15rem;
+    }
+}
+
 .graph-detail-relations {
     display: grid;
     width: 100%;
