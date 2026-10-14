@@ -47,6 +47,29 @@ test("exportação e importação preservam o caso", function () {
     assert.equal(restored.investigations.length, 1);
 });
 
+test("exportação do caso preserva a linha do tempo pública", function () {
+    let caseFile = cases.createCase("Caso temporal");
+    caseFile = cases.addInvestigation(caseFile, cases.snapshotInvestigation({
+        id: "job-timeline",
+        target_type: "username",
+        target: "@exemplo",
+        timeline: [{
+            at: "2020-01-02T00:00:00Z",
+            kind: "account_created",
+            meaning: "declared",
+            entity_type: "account",
+            entity: "@exemplo",
+            title: "Conta criada",
+            source: "GitHub",
+            url: "https://github.com/exemplo"
+        }]
+    }));
+    const restored = cases.parseCase(cases.serializeCase(caseFile));
+    assert.equal(restored.investigations[0].timeline.length, 1);
+    assert.equal(restored.investigations[0].timeline[0].kind, "account_created");
+    assert.equal(restored.investigations[0].timeline[0].url, "https://github.com/exemplo");
+});
+
 test("grafo cria vínculos verificáveis sem inventar identidade", function () {
     let caseFile = cases.createCase("Empresa");
     caseFile = cases.addInvestigation(caseFile, cases.snapshotInvestigation({

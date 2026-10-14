@@ -139,6 +139,7 @@ func (o *Orchestrator) GetJob(id string) (*models.Job, bool) {
 	snapshot.Findings = cloneFindings(job.Findings)
 	snapshot.Evidence = append([]models.Evidence(nil), job.Evidence...)
 	snapshot.Candidates = append([]models.PersonCandidate(nil), job.Candidates...)
+	snapshot.Timeline = append([]models.TimelineEvent(nil), job.Timeline...)
 	if job.BreachReport != nil {
 		reportCopy := *job.BreachReport
 		reportCopy.Breaches = append([]models.EmailBreach(nil), job.BreachReport.Breaches...)
@@ -263,6 +264,7 @@ func (o *Orchestrator) runJob(jobID string) {
 		storedJob.DomainNetwork = extractDomainInfrastructureReport(results)
 		storedJob.DomainHistory = extractDomainHistoryReport(results)
 		storedJob.GitHub = extractGitHubReport(results)
+		storedJob.Timeline = buildTimeline(storedJob)
 		if target.Type == models.TargetPerson && target.Person != nil {
 			storedJob.Candidates = ResolvePeople(*target.Person, storedJob.Evidence)
 		}

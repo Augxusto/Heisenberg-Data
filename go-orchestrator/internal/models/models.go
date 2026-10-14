@@ -445,6 +445,22 @@ type GitHubIntelligenceReport struct {
 	ObservedErrors    []string                `json:"observed_errors,omitempty"`
 }
 
+// TimelineEvent representa uma data publicada por uma fonte ou uma observação
+// histórica. Meaning deixa explícito se a data foi declarada, observada ou se
+// representa apenas uma janela de validade técnica.
+type TimelineEvent struct {
+	At         time.Time     `json:"at"`
+	Kind       string        `json:"kind"`
+	Meaning    string        `json:"meaning"`
+	EntityType string        `json:"entity_type"`
+	Entity     string        `json:"entity"`
+	Title      string        `json:"title"`
+	Detail     string        `json:"detail,omitempty"`
+	Source     string        `json:"source"`
+	URL        string        `json:"url,omitempty"`
+	State      EvidenceState `json:"state"`
+}
+
 // JobProgress permite que a interface acompanhe coletores demorados sem
 // esperar o relatório inteiro ficar pronto.
 type JobProgress struct {
@@ -493,6 +509,7 @@ type Job struct {
 	DomainNetwork *DomainInfrastructureReport `json:"domain_network,omitempty"`
 	DomainHistory *DomainHistoryReport        `json:"domain_history,omitempty"`
 	GitHub        *GitHubIntelligenceReport   `json:"github,omitempty"`
+	Timeline      []TimelineEvent             `json:"timeline,omitempty"`
 	Progress      JobProgress                 `json:"progress"`
 	Pivots        PivotProgress               `json:"pivots"`
 	Error         string                      `json:"error,omitempty"`

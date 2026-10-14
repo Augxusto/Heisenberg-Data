@@ -3821,6 +3821,222 @@ a.domain-history-url:focus-visible {
     }
 }
 
+/* Linha do tempo: eixo documental, sem aparência de feed ou coleção de cards. */
+.investigation-timeline {
+    margin: 1.2rem 0 0;
+    padding: 0;
+    border-top: 2px solid #3e5f58;
+    color: #b8c7ca;
+    font-family: 'IBM Plex Mono', monospace;
+}
+
+.timeline-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.75rem 0;
+    border-bottom: 1px solid #223138;
+}
+
+.timeline-header > div {
+    display: flex;
+    align-items: baseline;
+    gap: 0.7rem;
+}
+
+.timeline-kicker {
+    color: #9fc2a7;
+    font: 500 0.66rem 'IBM Plex Mono', monospace;
+    letter-spacing: 0.08em;
+}
+
+.timeline-count {
+    color: #65777e;
+    font-size: 0.61rem;
+}
+
+.timeline-sort,
+.timeline-filter {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: #71848a;
+    font: 400 0.62rem 'IBM Plex Mono', monospace;
+    cursor: pointer;
+}
+
+.timeline-sort {
+    padding: 0.25rem 0;
+}
+
+.timeline-sort:hover,
+.timeline-sort:focus-visible,
+.timeline-filter:hover,
+.timeline-filter:focus-visible,
+.timeline-filter.active {
+    color: #a9cbb2;
+}
+
+.timeline-sort:focus-visible,
+.timeline-filter:focus-visible {
+    outline: 1px solid #70a484;
+    outline-offset: 3px;
+}
+
+.timeline-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 1rem;
+    padding: 0.55rem 0;
+    border-bottom: 1px solid #18272d;
+}
+
+.timeline-filter {
+    position: relative;
+    padding: 0.2rem 0;
+}
+
+.timeline-filter.active::before {
+    content: '';
+    position: absolute;
+    right: 0;
+    bottom: -0.15rem;
+    left: 0;
+    height: 1px;
+    background: #70a484;
+}
+
+.timeline-list {
+    position: relative;
+    margin: 0;
+    padding: 0.45rem 0 0.2rem;
+    list-style: none;
+}
+
+.timeline-list::before {
+    content: '';
+    position: absolute;
+    top: 0.7rem;
+    bottom: 0.5rem;
+    left: 7.55rem;
+    width: 1px;
+    background: #26363d;
+}
+
+.timeline-event {
+    position: relative;
+    display: grid;
+    grid-template-columns: 6.6rem minmax(0, 1fr);
+    gap: 1.9rem;
+    min-height: 2.9rem;
+    padding: 0.6rem 0;
+}
+
+.timeline-event::before {
+    content: '';
+    position: absolute;
+    top: 0.9rem;
+    left: calc(7.55rem - 3px);
+    width: 7px;
+    height: 7px;
+    box-sizing: border-box;
+    border: 1px solid #6a9078;
+    background: #0d171c;
+}
+
+.timeline-event-incident::before {
+    border-color: #a68464;
+}
+
+.timeline-event-technical::before {
+    border-color: #68878e;
+}
+
+.timeline-event time {
+    color: #71838a;
+    font-size: 0.64rem;
+    line-height: 1.5;
+    text-align: right;
+}
+
+.timeline-event-body {
+    display: grid;
+    gap: 0.2rem;
+    min-width: 0;
+}
+
+.timeline-event-title {
+    color: #becdd0;
+    font-size: 0.71rem;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+    text-decoration: none;
+}
+
+a.timeline-event-title:hover,
+a.timeline-event-title:focus-visible {
+    color: #8fc2ca;
+    text-decoration: underline;
+}
+
+.timeline-event-meta {
+    color: #61737a;
+    font-size: 0.6rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.timeline-empty {
+    padding: 1rem 0;
+    color: #61737a;
+    font-size: 0.65rem;
+}
+
+.timeline-note {
+    margin: 0;
+    padding: 0.65rem 0;
+    border-top: 1px solid #18272d;
+    color: #586a70;
+    font: 400 0.59rem 'IBM Plex Mono', monospace;
+    letter-spacing: 0.025em;
+    text-transform: uppercase;
+}
+
+.graph-timeline-panel > .investigation-timeline {
+    margin-top: 0.8rem;
+}
+
+@media (max-width: 620px) {
+    .timeline-header,
+    .timeline-header > div {
+        align-items: flex-start;
+    }
+
+    .timeline-header > div {
+        flex-direction: column;
+        gap: 0.2rem;
+    }
+
+    .timeline-list::before {
+        left: 0.22rem;
+    }
+
+    .timeline-event {
+        grid-template-columns: 1fr;
+        gap: 0.2rem;
+        padding: 0.65rem 0 0.65rem 1.25rem;
+    }
+
+    .timeline-event::before {
+        left: 0;
+    }
+
+    .timeline-event time {
+        text-align: left;
+    }
+}
+
 .graph-detail-relations {
     display: grid;
     width: 100%;

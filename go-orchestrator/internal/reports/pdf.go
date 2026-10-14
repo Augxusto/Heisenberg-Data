@@ -656,13 +656,24 @@ func (r *pdfRenderer) modules() {
 
 func (r *pdfRenderer) timeline() {
 	r.section("Linha do tempo")
+	if len(r.document.Timeline) == 0 {
+		r.empty("Nenhuma data pública foi observada para este alvo.")
+		return
+	}
 	for _, event := range r.document.Timeline {
-		prefix := formatTime(event.At)
+		prefix := formatTimelineEventTime(event)
 		if event.Source != "" {
 			prefix += " | " + event.Source
 		}
 		r.bullet(prefix + " - " + event.Description)
 	}
+}
+
+func formatTimelineEventTime(event TimelineEvent) string {
+	if event.Meaning == "declared" || event.Meaning == "observed" || event.Meaning == "validity" {
+		return event.At.Local().Format("02/01/2006")
+	}
+	return formatTime(event.At)
 }
 
 func (r *pdfRenderer) sources() {

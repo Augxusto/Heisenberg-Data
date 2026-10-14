@@ -88,6 +88,15 @@ Quando o alvo é um username, a consulta exata ao GitHub também monta um dossi�
 
 A API pública funciona sem chave, mas tem limite baixo. Defina `GITHUB_TOKEN` para aumentar a cota. Chaves, organizações e assinaturas são sinais técnicos e não confirmam sozinhos que duas contas pertençam à mesma pessoa.
 
+### Linha do tempo pública
+
+- Consolida datas declaradas de criação e atualização do GitHub, criação dos repositórios recentes, eventos cadastrais de domínio via RDAP, abertura e situação cadastral de CNPJ e datas públicas de incidentes de email.
+- Mantém observações da Wayback Machine/Common Crawl separadas de datas de criação: primeira captura significa apenas primeira presença na amostra consultada.
+- Mostra a janela de validade do certificado TLS como dado técnico, sem tratá-la como idade do domínio.
+- Permite filtrar contas, domínio, eventos técnicos e incidentes, além de inverter a ordem cronológica.
+- Persiste os eventos no caso local exportável. A aba `Tempo` do mapa reúne as linhas do tempo de todos os alvos adicionados ao caso.
+- Inclui a mesma proveniência temporal nas exportações JSON e nos PDFs visual e técnico.
+
 ### Pesquisa de exposição de email
 
 - Valida sintaticamente o endereço antes de iniciar o collector.

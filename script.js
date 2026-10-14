@@ -475,16 +475,19 @@ function renderResults(job) {
 
     if (job.target_type === "email") {
         renderEmailReport(job.breach_report, job.email_analysis, getEmailProfiles(job), job.findings || []);
+        renderInvestigationTimeline(job.timeline || []);
         return;
     }
 
     if (job.target_type === "cnpj") {
         renderCNPJReport(job.cnpj_report, job.findings || []);
+        renderInvestigationTimeline(job.timeline || []);
         return;
     }
 
     if (job.target_type === "domain") {
         renderDomainReport(job.domain_dns, job.domain_web, job.domain_rdap, job.domain_network, job.domain_history, job.findings || []);
+        renderInvestigationTimeline(job.timeline || []);
         return;
     }
 
@@ -500,6 +503,7 @@ function renderResults(job) {
                 : "Nenhum candidato foi localizado com evidência suficiente nas fontes disponíveis.";
             resultsContainer.appendChild(empty);
         }
+        renderInvestigationTimeline(job.timeline || []);
         return;
     }
 
@@ -510,6 +514,8 @@ function renderResults(job) {
     if (job.github) {
         renderGitHubIntelligence(job.github);
     }
+
+    renderInvestigationTimeline(job.timeline || []);
 
     if ((!job.findings || job.findings.length === 0) && usernameProfiles.length === 0) {
 
@@ -1192,8 +1198,13 @@ function renderCaseGraph(caseFile) {
     viewSwitch.className = "graph-view-switch";
     const mapButton = createGraphViewButton("Mapa", true);
     const listButton = createGraphViewButton("Lista", false);
+    const caseTimelineEvents = caseFile.investigations.reduce(function (all, investigation) {
+        return all.concat(Array.isArray(investigation.timeline) ? investigation.timeline : []);
+    }, []);
+    const timelineButton = createGraphViewButton("Tempo (" + caseTimelineEvents.length + ")", false);
     viewSwitch.appendChild(mapButton);
     viewSwitch.appendChild(listButton);
+    viewSwitch.appendChild(timelineButton);
 
     const headingActions = document.createElement("div");
     headingActions.className = "graph-heading-actions";
@@ -1442,17 +1453,39 @@ function renderCaseGraph(caseFile) {
     });
     section.appendChild(listPanel);
 
+    const timelinePanel = document.createElement("div");
+    timelinePanel.className = "graph-timeline-panel";
+    timelinePanel.hidden = true;
+    if (caseTimelineEvents.length) {
+        renderInvestigationTimeline(caseTimelineEvents, timelinePanel);
+    } else {
+        const timelineEmpty = document.createElement("p");
+        timelineEmpty.className = "graph-empty";
+        timelineEmpty.textContent = "Os alvos deste caso ainda não possuem datas públicas observadas.";
+        timelinePanel.appendChild(timelineEmpty);
+    }
+    section.appendChild(timelinePanel);
+
     mapButton.addEventListener("click", function () {
         mapPanel.hidden = false;
         legend.hidden = false;
         listPanel.hidden = true;
-        setGraphViewButtons(mapButton, listButton);
+        timelinePanel.hidden = true;
+        setGraphViewButtons(mapButton, listButton, timelineButton);
     });
     listButton.addEventListener("click", function () {
         mapPanel.hidden = true;
         legend.hidden = true;
         listPanel.hidden = false;
-        setGraphViewButtons(listButton, mapButton);
+        timelinePanel.hidden = true;
+        setGraphViewButtons(listButton, mapButton, timelineButton);
+    });
+    timelineButton.addEventListener("click", function () {
+        mapPanel.hidden = true;
+        legend.hidden = true;
+        listPanel.hidden = true;
+        timelinePanel.hidden = false;
+        setGraphViewButtons(timelineButton, mapButton, listButton);
     });
     caseContainer.appendChild(section);
 }
@@ -1468,11 +1501,13 @@ function createGraphViewButton(label, active) {
 }
 
 
-function setGraphViewButtons(active, inactive) {
+function setGraphViewButtons(active) {
     active.classList.add("active");
     active.setAttribute("aria-pressed", "true");
-    inactive.classList.remove("active");
-    inactive.setAttribute("aria-pressed", "false");
+    Array.prototype.slice.call(arguments, 1).forEach(function (inactive) {
+        inactive.classList.remove("active");
+        inactive.setAttribute("aria-pressed", "false");
+    });
 }
 
 
@@ -2810,6 +2845,183 @@ function appendGitHubBlock(container, label, content) {
         block.appendChild(content);
     }
     container.appendChild(block);
+}
+
+
+function renderInvestigationTimeline(events, destination) {
+
+    if (!Array.isArray(events) || events.length === 0) {
+        return;
+    }
+
+    const section = document.createElement("section");
+    section.className = "investigation-timeline";
+    section.setAttribute("aria-label", "Linha do tempo pública da investigação");
+
+    const header = document.createElement("div");
+    header.className = "timeline-header";
+    const heading = document.createElement("div");
+    const kicker = document.createElement("span");
+    kicker.className = "timeline-kicker";
+    kicker.textContent = "LINHA DO TEMPO";
+    const count = document.createElement("span");
+    count.className = "timeline-count";
+    count.textContent = events.length + (events.length === 1 ? " evento público" : " eventos públicos");
+    heading.appendChild(kicker);
+    heading.appendChild(count);
+
+    const sortButton = document.createElement("button");
+    sortButton.type = "button";
+    sortButton.className = "timeline-sort";
+    sortButton.setAttribute("aria-label", "Alterar ordem da linha do tempo");
+    header.appendChild(heading);
+    header.appendChild(sortButton);
+    section.appendChild(header);
+
+    const filters = document.createElement("div");
+    filters.className = "timeline-filters";
+    filters.setAttribute("aria-label", "Filtrar eventos da linha do tempo");
+    const list = document.createElement("ol");
+    list.className = "timeline-list";
+
+    let activeFilter = "all";
+    let newestFirst = true;
+    const filterSpecs = [
+        ["all", "todos"],
+        ["identity", "contas"],
+        ["domain", "domínio"],
+        ["technical", "técnico"],
+        ["incident", "incidentes"]
+    ];
+
+    function categoryForEvent(event) {
+        if (event.kind === "breach") return "incident";
+        if (event.entity_type === "account" || event.entity_type === "repository") return "identity";
+        if (event.entity_type === "domain" || event.entity_type === "company") return "domain";
+        return "technical";
+    }
+
+    function renderList() {
+        list.innerHTML = "";
+        sortButton.textContent = newestFirst ? "recentes primeiro ↓" : "antigos primeiro ↑";
+        const visible = events.filter(function (event) {
+            return activeFilter === "all" || categoryForEvent(event) === activeFilter;
+        }).slice().sort(function (left, right) {
+            const difference = new Date(left.at).getTime() - new Date(right.at).getTime();
+            return newestFirst ? -difference : difference;
+        });
+
+        visible.forEach(function (event) {
+            const item = document.createElement("li");
+            item.className = "timeline-event timeline-event-" + categoryForEvent(event);
+
+            const date = document.createElement("time");
+            date.dateTime = event.at;
+            date.textContent = formatTimelineDate(event.at);
+
+            const body = document.createElement("div");
+            body.className = "timeline-event-body";
+            const title = event.url ? document.createElement("a") : document.createElement("span");
+            title.className = "timeline-event-title";
+            title.textContent = timelineEventTitle(event);
+            if (event.url) {
+                title.href = event.url;
+                title.target = "_blank";
+                title.rel = "noopener noreferrer";
+            }
+            const meta = document.createElement("span");
+            meta.className = "timeline-event-meta";
+            meta.textContent = [timelineMeaningLabel(event.meaning), event.source, event.detail].filter(Boolean).join(" · ");
+            body.appendChild(title);
+            body.appendChild(meta);
+            item.appendChild(date);
+            item.appendChild(body);
+            list.appendChild(item);
+        });
+
+        if (!visible.length) {
+            const empty = document.createElement("li");
+            empty.className = "timeline-empty";
+            empty.textContent = "nenhum evento nesta categoria";
+            list.appendChild(empty);
+        }
+    }
+
+    filterSpecs.forEach(function (spec) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "timeline-filter";
+        button.textContent = spec[1];
+        button.classList.toggle("active", spec[0] === activeFilter);
+        button.setAttribute("aria-pressed", String(spec[0] === activeFilter));
+        button.addEventListener("click", function () {
+            activeFilter = spec[0];
+            filters.querySelectorAll(".timeline-filter").forEach(function (candidate) {
+                const selected = candidate === button;
+                candidate.classList.toggle("active", selected);
+                candidate.setAttribute("aria-pressed", String(selected));
+            });
+            renderList();
+        });
+        filters.appendChild(button);
+    });
+
+    sortButton.addEventListener("click", function () {
+        newestFirst = !newestFirst;
+        renderList();
+    });
+
+    const note = document.createElement("p");
+    note.className = "timeline-note";
+    note.textContent = "datas declaradas e observações públicas · uma captura não prova a data de criação";
+
+    section.appendChild(filters);
+    section.appendChild(list);
+    section.appendChild(note);
+    (destination || resultsContainer).appendChild(section);
+    renderList();
+}
+
+
+function timelineEventTitle(event) {
+
+    const entity = event.entity ? " · " + event.entity : "";
+    const labels = {
+        account_created: "conta criada",
+        account_updated: "perfil atualizado",
+        repository_created: "repositório criado",
+        domain_registered: "domínio registrado",
+        domain_updated: "registro atualizado",
+        domain_expiration: "expiração informada",
+        archive_first_seen: "primeira observação no arquivo",
+        archive_last_seen: "última observação no arquivo",
+        certificate_valid_from: "certificado válido desde",
+        certificate_valid_to: "certificado válido até",
+        breach: "incidente público",
+        company_opened: "empresa aberta",
+        company_status: "situação cadastral atualizada"
+    };
+    return (labels[event.kind] || event.title || "evento público") + entity;
+}
+
+
+function timelineMeaningLabel(meaning) {
+
+    return {
+        declared: "declarado pela fonte",
+        observed: "observado em arquivo",
+        validity: "janela de validade"
+    }[meaning] || "data pública";
+}
+
+
+function formatTimelineDate(value) {
+
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return String(value || "—");
+    return new Intl.DateTimeFormat("pt-BR", {
+        day: "2-digit", month: "short", year: "numeric", timeZone: "UTC"
+    }).format(date).replace(/\./g, "");
 }
 
 

@@ -70,6 +70,27 @@ func TestBuildSummaryLimitsFindingsAndOmitsTechnicalDetails(t *testing.T) {
 	}
 }
 
+func TestBuildVisualReportIncludesOnlyPublicTimeline(t *testing.T) {
+	now := time.Date(2026, 10, 14, 12, 0, 0, 0, time.UTC)
+	job := &models.Job{
+		ID: "job-timeline", Status: models.StatusDone,
+		CreatedAt: now.Add(-time.Minute), UpdatedAt: now,
+		Timeline: []models.TimelineEvent{{
+			At: time.Date(2008, 1, 14, 0, 0, 0, 0, time.UTC), Kind: "account_created",
+			Meaning: "declared", EntityType: "account", Entity: "@octocat",
+			Title: "Conta do GitHub criada", Source: "GitHub", URL: "https://github.com/octocat",
+		}},
+		Raw: []models.ModuleResult{{Source: "github_intelligence", FetchedAt: now.Add(-30 * time.Second)}},
+	}
+	document := Build(job, ViewVisual, now)
+	if len(document.Timeline) != 1 || document.Timeline[0].Kind != "account_created" {
+		t.Fatalf("timeline visual = %+v", document.Timeline)
+	}
+	if document.Timeline[0].Entity != "@octocat" || document.Timeline[0].Meaning != "declared" {
+		t.Fatalf("proveniência temporal = %+v", document.Timeline[0])
+	}
+}
+
 func TestParseViewAcceptsVisualAndKeepsSummaryAsAlias(t *testing.T) {
 	for _, value := range []string{"", "summary", "visual"} {
 		view, err := ParseView(value)

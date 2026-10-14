@@ -97,10 +97,15 @@ type Module struct {
 }
 
 type TimelineEvent struct {
-	At          time.Time `json:"at"`
-	Kind        string    `json:"kind"`
-	Description string    `json:"description"`
-	Source      string    `json:"source,omitempty"`
+	At          time.Time            `json:"at"`
+	Kind        string               `json:"kind"`
+	Description string               `json:"description"`
+	Source      string               `json:"source,omitempty"`
+	Meaning     string               `json:"meaning,omitempty"`
+	EntityType  string               `json:"entity_type,omitempty"`
+	Entity      string               `json:"entity,omitempty"`
+	URL         string               `json:"url,omitempty"`
+	State       models.EvidenceState `json:"state,omitempty"`
 }
 
 type Source struct {
@@ -224,8 +229,23 @@ func reportModules(results []models.ModuleResult) []Module {
 }
 
 func reportTimeline(job *models.Job, view View) []TimelineEvent {
-	timeline := []TimelineEvent{{At: job.CreatedAt, Kind: "created", Description: "Investigação criada."}}
+	timeline := make([]TimelineEvent, 0, len(job.Timeline)+len(job.Raw)+2)
+	for _, event := range job.Timeline {
+		description := event.Title
+		if event.Entity != "" {
+			description += ": " + event.Entity
+		}
+		if event.Detail != "" {
+			description += " — " + event.Detail
+		}
+		timeline = append(timeline, TimelineEvent{
+			At: event.At, Kind: event.Kind, Description: description, Source: event.Source,
+			Meaning: event.Meaning, EntityType: event.EntityType, Entity: event.Entity,
+			URL: safeSourceURL(event.URL), State: event.State,
+		})
+	}
 	if view == ViewTechnical {
+		timeline = append(timeline, TimelineEvent{At: job.CreatedAt, Kind: "created", Description: "Investigação criada."})
 		for _, result := range job.Raw {
 			description := "Fonte consultada com sucesso."
 			if result.Error != "" {
@@ -233,8 +253,8 @@ func reportTimeline(job *models.Job, view View) []TimelineEvent {
 			}
 			timeline = append(timeline, TimelineEvent{At: result.FetchedAt, Kind: "source", Description: description, Source: result.Source})
 		}
+		timeline = append(timeline, TimelineEvent{At: job.UpdatedAt, Kind: "completed", Description: "Investigação finalizada com status " + string(job.Status) + "."})
 	}
-	timeline = append(timeline, TimelineEvent{At: job.UpdatedAt, Kind: "completed", Description: "Investigação finalizada com status " + string(job.Status) + "."})
 	sort.SliceStable(timeline, func(i, j int) bool { return timeline[i].At.Before(timeline[j].At) })
 	return timeline
 }
@@ -269,6 +289,9 @@ func reportSources(job *models.Job) []Source {
 	}
 	for _, evidence := range job.Evidence {
 		add(evidence.Source, evidence.URL)
+	}
+	for _, event := range job.Timeline {
+		add(event.Source, event.URL)
 	}
 	sort.SliceStable(sources, func(i, j int) bool {
 		if sources[i].Name == sources[j].Name {

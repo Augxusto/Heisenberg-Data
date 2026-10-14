@@ -116,6 +116,26 @@
         };
     }
 
+    function copyTimeline(events) {
+        return Array.isArray(events) ? events.map(function (event) {
+            const url = cleanText(event.url);
+            return {
+                at: event.at || null,
+                kind: cleanText(event.kind, "event").slice(0, 80),
+                meaning: cleanText(event.meaning, "observed").slice(0, 40),
+                entity_type: cleanText(event.entity_type, "entity").slice(0, 80),
+                entity: cleanText(event.entity).slice(0, 320),
+                title: cleanText(event.title, "Evento público").slice(0, 320),
+                detail: cleanText(event.detail).slice(0, 500),
+                source: cleanText(event.source, "fonte pública").slice(0, 160),
+                url: /^https?:\/\//i.test(url) ? url.slice(0, 1500) : "",
+                state: cleanText(event.state, "observed").slice(0, 40)
+            };
+        }).filter(function (event) {
+            return event.at && !Number.isNaN(new Date(event.at).getTime());
+        }).slice(0, 100) : [];
+    }
+
     function snapshotInvestigation(job, profiles) {
         if (!job || !job.id || !job.target_type) {
             throw new Error("Investigação inválida para inclusão no caso.");
@@ -148,7 +168,8 @@
                 domain_type: cleanText(job.email_analysis.domain_type).slice(0, 120),
                 username_candidate: cleanText(job.email_analysis.username_candidate).slice(0, 160)
             } : null,
-            domain_network: copyDomainNetwork(job.domain_network)
+            domain_network: copyDomainNetwork(job.domain_network),
+            timeline: copyTimeline(job.timeline)
         };
     }
 
@@ -189,7 +210,8 @@
             cpf: cpf,
             cnpj: cnpj,
             email: email,
-            domain_network: domainNetwork
+            domain_network: domainNetwork,
+            timeline: copyTimeline(item.timeline)
         };
     }
 
