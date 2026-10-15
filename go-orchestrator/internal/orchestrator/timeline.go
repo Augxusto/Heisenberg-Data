@@ -97,6 +97,15 @@ func buildTimeline(job *models.Job) []models.TimelineEvent {
 		}
 	}
 
+	if stackOverflow := job.StackOverflow; stackOverflow != nil {
+		for _, profile := range stackOverflow.Profiles {
+			add(models.TimelineEvent{
+				At: parseTimelineDate(profile.CreatedAt), Kind: "account_created", Meaning: "declared", EntityType: "account", Entity: profile.DisplayName,
+				Title: "Conta do Stack Overflow criada", Detail: fmt.Sprintf("reputação %d", profile.Reputation), Source: "Stack Overflow", URL: profile.ProfileURL,
+			})
+		}
+	}
+
 	if breach := job.BreachReport; breach != nil {
 		for _, item := range breach.Breaches {
 			add(models.TimelineEvent{

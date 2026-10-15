@@ -42,6 +42,7 @@ func TestPackageIntelligenceCollectsExactNPMAndPyPIMaintainer(t *testing.T) {
 	collector := NewPackageIntelligenceCollector()
 	collector.npmBaseURL = server.URL
 	collector.pypiBaseURL = server.URL
+	collector.cratesBaseURL = server.URL
 	collector.client = server.Client()
 	result := collector.Collect(context.Background(), models.Target{Type: models.TargetUsername, Value: "@alice"})
 	if result.Error != "" {
@@ -76,6 +77,7 @@ func TestPackageIntelligenceKeepsPartialRegistryFailure(t *testing.T) {
 	collector := NewPackageIntelligenceCollector()
 	collector.npmBaseURL = server.URL
 	collector.pypiBaseURL = server.URL
+	collector.cratesBaseURL = server.URL
 	collector.client = &http.Client{Timeout: time.Second}
 
 	result := collector.Collect(context.Background(), models.Target{Type: models.TargetUsername, Value: "bob"})
@@ -123,5 +125,39 @@ func TestPackageTimelineIncludesFirstAndLatestPublication(t *testing.T) {
 	}
 	if events[0].EntityType != "package" || events[0].Source != "PyPI" {
 		t.Fatalf("unexpected event provenance: %#v", events[0])
+	}
+}
+
+func TestPackageIntelligenceCollectsCratesByExactOwner(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/-/v1/search", "/user/rustacean/":
+			http.NotFound(w, r)
+		case "/api/v1/users/rustacean":
+			_, _ = w.Write([]byte(`{"user":{"id":42,"login":"rustacean"}}`))
+		case "/api/v1/crates":
+			if r.URL.Query().Get("user_id") != "42" || r.URL.Query().Get("per_page") != "100" {
+				t.Fatalf("unexpected crates query: %s", r.URL.RawQuery)
+			}
+			_, _ = w.Write([]byte(`{"crates":[{"name":"rust-tool","max_version":"0.8.0","description":"tooling","repository":"https://github.com/rustacean/tool","created_at":"2021-01-02T00:00:00Z","updated_at":"2026-02-03T00:00:00Z","downloads":3210}]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	collector := NewPackageIntelligenceCollector()
+	collector.npmBaseURL = server.URL
+	collector.pypiBaseURL = server.URL
+	collector.cratesBaseURL = server.URL
+	collector.client = server.Client()
+	result := collector.Collect(context.Background(), models.Target{Type: models.TargetUsername, Value: "rustacean"})
+	report := result.Data.(models.PackageIntelligenceReport)
+	if result.Error != "" || len(report.Packages) != 1 {
+		t.Fatalf("unexpected crates report: %#v / %s", report, result.Error)
+	}
+	pkg := report.Packages[0]
+	if pkg.Registry != "crates.io" || pkg.Name != "rust-tool" || pkg.Downloads != 3210 || pkg.MatchType != "owner" {
+		t.Fatalf("unexpected crate: %#v", pkg)
 	}
 }

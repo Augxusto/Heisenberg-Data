@@ -3969,6 +3969,111 @@ a.package-registry-status:focus-visible {
     }
 }
 
+/* Presença técnica: lista de candidatos com motivo e força do sinal visíveis. */
+.technical-presence {
+    margin: 1.2rem 0 0;
+    border-top: 2px solid #5d5a4a;
+    color: #b8c5c8;
+    font-family: 'IBM Plex Mono', monospace;
+}
+
+.technical-presence-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.72rem 0;
+    border-bottom: 1px solid #2a2d2d;
+}
+
+.technical-presence-header strong {
+    color: #c7c3af;
+    font-size: 0.66rem;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+}
+
+.technical-presence-header span,
+.technical-presence-empty,
+.technical-presence-caveat {
+    color: #777b76;
+    font-size: 0.59rem;
+}
+
+.technical-presence-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.technical-presence-list li {
+    display: grid;
+    grid-template-columns: minmax(12rem, 1fr) auto auto;
+    align-items: start;
+    gap: 0.8rem;
+    padding: 0.65rem 0;
+    border-bottom: 1px solid #1f292c;
+}
+
+.technical-presence-identity {
+    display: grid;
+    min-width: 0;
+    gap: 0.15rem;
+}
+
+.technical-presence-identity a,
+.technical-presence-declared {
+    color: #c8d1d2;
+    font-size: 0.68rem;
+    text-decoration: none;
+}
+
+.technical-presence-identity a:hover,
+.technical-presence-identity a:focus-visible,
+.technical-presence-declared:hover,
+.technical-presence-declared:focus-visible {
+    color: #a7c3c7;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.technical-presence-identity span,
+.technical-presence-metrics,
+.technical-presence-declared {
+    font-size: 0.59rem;
+    line-height: 1.45;
+}
+
+.technical-presence-identity span,
+.technical-presence-metrics {
+    color: #77878b;
+}
+
+.technical-presence-declared {
+    color: #71898e;
+    white-space: nowrap;
+}
+
+.technical-presence-empty,
+.technical-presence-caveat {
+    margin: 0;
+    padding: 0.65rem 0;
+    line-height: 1.5;
+}
+
+.technical-presence-caveat {
+    border-top: 1px solid #2a2d2d;
+    color: #77746a;
+    text-transform: uppercase;
+}
+
+@media (max-width: 680px) {
+    .technical-presence-list li {
+        grid-template-columns: 1fr;
+        gap: 0.25rem;
+    }
+}
+
 /* Linha do tempo: eixo documental, sem aparência de feed ou coleção de cards. */
 .investigation-timeline {
     margin: 1.2rem 0 0;

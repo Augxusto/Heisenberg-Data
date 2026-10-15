@@ -91,11 +91,21 @@ A API pública funciona sem chave, mas tem limite baixo. Defina `GITHUB_TOKEN` p
 ### Pacotes públicos por username
 
 - Consulta o índice público do npm pelo mantenedor exato e valida o username retornado antes de registrar o pacote.
-- Lê a página pública do usuário no PyPI para descobrir projetos e confirma os papéis de owner/maintainer pelo JSON oficial de cada projeto.
+- Lê a página pública do usuário no PyPI para descobrir projetos e valida os metadados pelo JSON oficial de cada projeto.
+- Resolve o usuário público do crates.io e lista os crates associados ao identificador exato da conta.
 - Exibe pacote, versão, descrição, datas públicas e repositório declarado, sem baixar nem executar o conteúdo publicado.
-- Mantém falhas do npm e do PyPI separadas: um registro indisponível não descarta resultados válidos do outro.
+- Mantém falhas do npm, PyPI e crates.io separadas: um registro indisponível não descarta resultados válidos dos outros.
 - Adiciona pacotes e repositórios ao caso local, ao grafo, à comparação, à linha do tempo e aos relatórios exportáveis.
 - Trata manutenção pública como vínculo com uma conta técnica; não como confirmação automática de identidade civil.
+
+### Presença técnica no Stack Overflow
+
+- Pesquisa o username pelo endpoint público de usuários do Stack Exchange, sem scraping e sem exigir chave paga.
+- Mantém somente nome de exibição idêntico ou perfil que declare um link HTTPS para o mesmo username no GitHub, GitLab ou Codeberg.
+- Classifica nome idêntico como candidato moderado e link público coincidente como sinal mais forte, sem convertê-los em confirmação de identidade.
+- Exibe reputação, medalhas, data pública de criação e o motivo da correspondência.
+- Preserva o candidato no caso local, grafo, comparação, linha do tempo e relatórios exportáveis.
+- Aceita `STACKEXCHANGE_KEY` opcional apenas para aumentar a cota; a consulta anônima continua funcional.
 
 ### Linha do tempo pública
 
@@ -206,6 +216,8 @@ O XposedOrNot recebe o email completo na URL. Use essa consulta somente para ema
 | GitHub REST API | Pessoas, perfis com email público e commits por email de autoria | Token opcional | `/search/users`, `/users/{login}` e `/search/commits` |
 | npm Public Registry API | Pacotes associados ao mantenedor público | Não | `/-/v1/search?text=maintainer:{username}` |
 | PyPI | Projetos listados no perfil público e metadados de owner/maintainer | Não | `/user/{username}/` e `/pypi/{project}/json` |
+| crates.io | Crates associados ao proprietário público | Não | `/api/v1/users/{username}` e `/api/v1/crates?user_id={id}` |
+| Stack Exchange API v2.3 | Candidatos públicos no Stack Overflow | Chave opcional | `/2.3/users?site=stackoverflow&inname={username}` |
 | Gravatar Public API v3 | Perfil público associado ao hash SHA-256 do email | Chave opcional | `/profiles/{sha256}` |
 | keys.openpgp.org | Identidade e fingerprint de chave OpenPGP publicada com opt-in | Não | `/pks/lookup?op=index&options=mr` |
 | BrasilAPI / Minha Receita | Dados cadastrais públicos de empresas por CNPJ | Não | `/api/cnpj/v1/{cnpj}` |
@@ -286,6 +298,7 @@ Copie `.env.example` para `.env` e ajuste os valores:
 API_KEY=troque-por-uma-chave-longa-e-aleatoria
 APP_ENV=development
 GITHUB_TOKEN=
+STACKEXCHANGE_KEY=
 GRAVATAR_API_KEY=
 CORS_ALLOW_ORIGIN=http://localhost:5500,http://127.0.0.1:5500,null
 TRUSTED_PROXY_CIDRS=
@@ -303,6 +316,7 @@ PIVOT_MAX_TARGETS=6
 | `API_KEY` | Em produção | Protege a API com o header `X-API-Key` |
 | `APP_ENV` | Não | Use `production` para impedir inicialização com API key fraca ou CORS aberto |
 | `GITHUB_TOKEN` | Não | Aumenta a cota da API oficial do GitHub |
+| `STACKEXCHANGE_KEY` | Não | Aumenta a cota anônima da API do Stack Exchange; não é necessária para consultar |
 | `GRAVATAR_API_KEY` | Não | Libera mais campos públicos e uma cota ajustável na API v3 do Gravatar |
 | `SEARXNG_URL` | Não no Docker | Endereço da instância SearXNG |
 | `SCRAPER_SERVICE_URL` | Não no Docker | Endereço interno do serviço Python |

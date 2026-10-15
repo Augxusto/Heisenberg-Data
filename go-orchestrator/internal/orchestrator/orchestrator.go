@@ -189,6 +189,10 @@ func (o *Orchestrator) GetJob(id string) (*models.Job, bool) {
 		reportCopy := clonePackageReport(*job.Packages)
 		snapshot.Packages = &reportCopy
 	}
+	if job.StackOverflow != nil {
+		reportCopy := cloneStackOverflowReport(*job.StackOverflow)
+		snapshot.StackOverflow = &reportCopy
+	}
 	return &snapshot, true
 }
 
@@ -269,6 +273,7 @@ func (o *Orchestrator) runJob(jobID string) {
 		storedJob.DomainHistory = extractDomainHistoryReport(results)
 		storedJob.GitHub = extractGitHubReport(results)
 		storedJob.Packages = extractPackageReport(results)
+		storedJob.StackOverflow = extractStackOverflowReport(results)
 		storedJob.Timeline = buildTimeline(storedJob)
 		if target.Type == models.TargetPerson && target.Person != nil {
 			storedJob.Candidates = ResolvePeople(*target.Person, storedJob.Evidence)
@@ -651,6 +656,14 @@ func normalize(results []models.ModuleResult) []models.Finding {
 				})
 			}
 
+		case models.StackOverflowReport:
+			for _, profile := range data.Profiles {
+				findings = append(findings, models.Finding{
+					Type: "profile_url", Value: profile.ProfileURL, Sources: []string{r.Source},
+					Confidence: profile.Confidence, State: models.EvidenceObserved, FetchedAt: r.FetchedAt,
+				})
+			}
+
 		case models.EmailBreachReport:
 			// Exposição fica em uma seção própria do relatório e nunca entra no
 			// score de identidade ou reputação.
@@ -850,6 +863,16 @@ func extractPackageReport(results []models.ModuleResult) *models.PackageIntellig
 	return nil
 }
 
+func extractStackOverflowReport(results []models.ModuleResult) *models.StackOverflowReport {
+	for _, result := range results {
+		if report, ok := result.Data.(models.StackOverflowReport); ok {
+			copy := cloneStackOverflowReport(report)
+			return &copy
+		}
+	}
+	return nil
+}
+
 func cloneDomainDNSReport(report models.DomainDNSReport) models.DomainDNSReport {
 	report.IPv4 = append([]string(nil), report.IPv4...)
 	report.IPv6 = append([]string(nil), report.IPv6...)
@@ -919,6 +942,14 @@ func clonePackageReport(report models.PackageIntelligenceReport) models.PackageI
 	}
 	report.Registries = append([]models.PackageRegistryStatus(nil), report.Registries...)
 	report.ObservedErrors = append([]string(nil), report.ObservedErrors...)
+	return report
+}
+
+func cloneStackOverflowReport(report models.StackOverflowReport) models.StackOverflowReport {
+	report.Profiles = append([]models.StackOverflowProfile(nil), report.Profiles...)
+	for index := range report.Profiles {
+		report.Profiles[index].Tags = append([]string(nil), report.Profiles[index].Tags...)
+	}
 	return report
 }
 

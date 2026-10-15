@@ -155,9 +155,35 @@
                     maintainers: Array.isArray(item.maintainers) ? item.maintainers.map(String).slice(0, 20) : [],
                     match_type: cleanText(item.match_type).slice(0, 80),
                     first_published_at: item.first_published_at || null,
-                    published_at: item.published_at || null
+                    published_at: item.published_at || null,
+                    downloads: Math.max(0, Number(item.downloads) || 0)
                 };
             }).filter(function (item) { return item.registry && item.name; }).slice(0, 40) : []
+        };
+    }
+
+    function copyStackOverflowReport(report) {
+        if (!report || typeof report !== "object") {
+            return null;
+        }
+        return {
+            query: cleanText(report.query).slice(0, 160),
+            status: cleanText(report.status).slice(0, 40),
+            profiles: Array.isArray(report.profiles) ? report.profiles.map(function (profile) {
+                const profileURL = cleanText(profile.profile_url);
+                const websiteURL = cleanText(profile.website_url);
+                return {
+                    user_id: Number(profile.user_id) || 0,
+                    display_name: cleanText(profile.display_name).slice(0, 240),
+                    profile_url: /^https?:\/\//i.test(profileURL) ? profileURL.slice(0, 1500) : "",
+                    website_url: /^https?:\/\//i.test(websiteURL) ? websiteURL.slice(0, 1500) : "",
+                    reputation: Number(profile.reputation) || 0,
+                    match_type: cleanText(profile.match_type).slice(0, 80),
+                    match_reason: cleanText(profile.match_reason).slice(0, 240),
+                    confidence: Math.max(0, Math.min(1, Number(profile.confidence) || 0)),
+                    created_at: profile.created_at || null
+                };
+            }).filter(function (profile) { return profile.profile_url; }).slice(0, 20) : []
         };
     }
 
@@ -195,6 +221,7 @@
             } : null,
             domain_network: copyDomainNetwork(job.domain_network),
             packages: copyPackageReport(job.packages),
+            stack_overflow: copyStackOverflowReport(job.stack_overflow),
             timeline: copyTimeline(job.timeline)
         };
     }
@@ -224,6 +251,7 @@
         } : null;
 		const domainNetwork = copyDomainNetwork(item.domain_network);
 		const packages = copyPackageReport(item.packages);
+		const stackOverflow = copyStackOverflowReport(item.stack_overflow);
 
         return {
             id: cleanText(item.id, makeId("investigation")),
@@ -239,6 +267,7 @@
             email: email,
             domain_network: domainNetwork,
             packages: packages,
+            stack_overflow: stackOverflow,
             timeline: copyTimeline(item.timeline)
         };
     }
@@ -401,6 +430,12 @@
                 add("profile", pkg.repository_url, "package_repository", "derived", [pkg.registry]);
             });
         }
+        if (investigation.stack_overflow) {
+            (investigation.stack_overflow.profiles || []).forEach(function (profile) {
+                add("profile", profile.profile_url, "stack_overflow_profile", "observed", ["Stack Overflow"]);
+                add("profile", profile.website_url, "declared_profile", "derived", ["Stack Overflow"]);
+            });
+        }
         return Array.from(signals.values()).sort(function (a, b) {
             return a.category.localeCompare(b.category) || a.value.localeCompare(b.value);
         });
@@ -546,7 +581,9 @@
 
             const profileURLs = new Set((investigation.profiles || []).map(function (profile) {
                 return cleanText(profile.profile_url).toLowerCase();
-            }).filter(Boolean));
+            }).concat(investigation.stack_overflow ? investigation.stack_overflow.profiles.map(function (profile) {
+                return cleanText(profile.profile_url).toLowerCase();
+            }) : []).filter(Boolean));
 			const hasNetworkChain = investigation.domain_network && investigation.domain_network.addresses.length;
 			const hasPackageChain = investigation.packages && investigation.packages.packages.length;
 
@@ -627,6 +664,24 @@
                     connect(profileId, companyId, "declara vínculo", "observed");
                 }
             });
+
+            if (investigation.stack_overflow) {
+                investigation.stack_overflow.profiles.forEach(function (profile) {
+                    const profileId = graphNode(
+                        nodes,
+                        "profile:" + profile.profile_url.toLowerCase(),
+                        profile.display_name || "Stack Overflow",
+                        "entity",
+                        "Stack Overflow · " + profile.match_reason,
+                        profile.profile_url
+                    );
+                    connect(targetId, profileId, "perfil candidato no Stack Overflow", "observed");
+                    if (profile.website_url) {
+                        const websiteId = graphNode(nodes, "source:" + profile.website_url.toLowerCase(), profile.website_url, "source", "link declarado no perfil", profile.website_url);
+                        connect(profileId, websiteId, "declara link", "derived");
+                    }
+                });
+            }
 
             if (hasPackageChain) {
                 investigation.packages.packages.forEach(function (pkg) {

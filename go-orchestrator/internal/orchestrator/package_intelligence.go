@@ -27,15 +27,17 @@ var (
 )
 
 type PackageIntelligenceCollector struct {
-	npmBaseURL  string
-	pypiBaseURL string
-	client      *http.Client
+	npmBaseURL    string
+	pypiBaseURL   string
+	cratesBaseURL string
+	client        *http.Client
 }
 
 func NewPackageIntelligenceCollector() *PackageIntelligenceCollector {
 	return &PackageIntelligenceCollector{
-		npmBaseURL:  "https://registry.npmjs.org",
-		pypiBaseURL: "https://pypi.org",
+		npmBaseURL:    "https://registry.npmjs.org",
+		pypiBaseURL:   "https://pypi.org",
+		cratesBaseURL: "https://crates.io",
 		client: &http.Client{
 			Timeout: 20 * time.Second,
 			CheckRedirect: func(req *http.Request, via []*http.Request) error {
@@ -68,9 +70,9 @@ func (c *PackageIntelligenceCollector) Collect(ctx context.Context, target model
 		packages []models.PublicPackage
 		status   models.PackageRegistryStatus
 	}
-	results := make(chan registryResult, 2)
+	results := make(chan registryResult, 3)
 	var wait sync.WaitGroup
-	wait.Add(2)
+	wait.Add(3)
 	go func() {
 		defer wait.Done()
 		packages, status := c.collectNPM(ctx, username)
@@ -79,6 +81,11 @@ func (c *PackageIntelligenceCollector) Collect(ctx context.Context, target model
 	go func() {
 		defer wait.Done()
 		packages, status := c.collectPyPI(ctx, username)
+		results <- registryResult{packages: packages, status: status}
+	}()
+	go func() {
+		defer wait.Done()
+		packages, status := c.collectCrates(ctx, username)
 		results <- registryResult{packages: packages, status: status}
 	}()
 	wait.Wait()
@@ -110,6 +117,65 @@ func (c *PackageIntelligenceCollector) Collect(ctx context.Context, target model
 	}
 	result.Data = report
 	return result
+}
+
+func (c *PackageIntelligenceCollector) collectCrates(ctx context.Context, username string) ([]models.PublicPackage, models.PackageRegistryStatus) {
+	profileURL := strings.TrimRight(c.cratesBaseURL, "/") + "/users/" + url.PathEscape(username)
+	status := models.PackageRegistryStatus{Registry: "crates.io", Status: "ok", URL: safeHTTPURL(profileURL)}
+	var userResponse cratesUserResponse
+	code, err := c.getJSON(ctx, strings.TrimRight(c.cratesBaseURL, "/")+"/api/v1/users/"+url.PathEscape(username), &userResponse)
+	if code == http.StatusNotFound {
+		status.Status = "not_found"
+		return nil, status
+	}
+	if err != nil {
+		status.Status = "error"
+		status.Error = err.Error()
+		return nil, status
+	}
+	if userResponse.User.ID <= 0 || !strings.EqualFold(userResponse.User.Login, username) {
+		status.Status = "not_found"
+		return nil, status
+	}
+
+	query := url.Values{}
+	query.Set("user_id", fmt.Sprintf("%d", userResponse.User.ID))
+	query.Set("per_page", "100")
+	query.Set("page", "1")
+	endpoint := strings.TrimRight(c.cratesBaseURL, "/") + "/api/v1/crates?" + query.Encode()
+	var response cratesListResponse
+	code, err = c.getJSON(ctx, endpoint, &response)
+	if err != nil {
+		status.Status = "error"
+		status.Error = err.Error()
+		return nil, status
+	}
+	if code == http.StatusNotFound {
+		status.Status = "not_found"
+		return nil, status
+	}
+
+	packages := make([]models.PublicPackage, 0, min(len(response.Crates), 40))
+	for _, crate := range response.Crates {
+		if strings.TrimSpace(crate.Name) == "" {
+			continue
+		}
+		packages = append(packages, models.PublicPackage{
+			Registry: "crates.io", Name: crate.Name, Version: crate.MaxVersion,
+			Description:   strings.TrimSpace(crate.Description),
+			URL:           safeHTTPURL(strings.TrimRight(c.cratesBaseURL, "/") + "/crates/" + url.PathEscape(crate.Name)),
+			RepositoryURL: normalizeRepositoryURL(crate.Repository), Maintainers: []string{userResponse.User.Login},
+			MatchType: "owner", FirstPublishedAt: crate.CreatedAt, PublishedAt: crate.UpdatedAt, Downloads: crate.Downloads,
+		})
+		if len(packages) >= 40 {
+			break
+		}
+	}
+	status.Count = len(packages)
+	if status.Count == 0 {
+		status.Status = "not_found"
+	}
+	return packages, status
 }
 
 func (c *PackageIntelligenceCollector) collectNPM(ctx context.Context, username string) ([]models.PublicPackage, models.PackageRegistryStatus) {
@@ -240,7 +306,7 @@ func (c *PackageIntelligenceCollector) getBytes(ctx context.Context, endpoint, a
 		return nil, 0, err
 	}
 	req.Header.Set("Accept", accept)
-	req.Header.Set("User-Agent", "Heisenberg-Data/1.0")
+	req.Header.Set("User-Agent", "Heisenberg-Data/1.0 (public OSINT research; github.com/ovrride404/Heisenberg-Data)")
 	resp, err := c.client.Do(req)
 	if err != nil {
 		return nil, 0, fmt.Errorf("fonte indisponível")
@@ -420,4 +486,23 @@ type pypiProjectResponse struct {
 
 type pypiReleaseFile struct {
 	UploadTime string `json:"upload_time_iso_8601"`
+}
+
+type cratesUserResponse struct {
+	User struct {
+		ID    int64  `json:"id"`
+		Login string `json:"login"`
+	} `json:"user"`
+}
+
+type cratesListResponse struct {
+	Crates []struct {
+		Name        string `json:"name"`
+		MaxVersion  string `json:"max_version"`
+		Description string `json:"description"`
+		Repository  string `json:"repository"`
+		CreatedAt   string `json:"created_at"`
+		UpdatedAt   string `json:"updated_at"`
+		Downloads   int64  `json:"downloads"`
+	} `json:"crates"`
 }

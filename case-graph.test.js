@@ -319,3 +319,38 @@ test("pacotes públicos permanecem no caso, no grafo e na comparação", functio
     const comparison = cases.compareInvestigations(restored, "pkg-a", "pkg-b");
     assert.ok(comparison.shared.some(function (signal) { return signal.category === "package"; }));
 });
+
+test("candidato do Stack Overflow preserva a origem e o link declarado", function () {
+    let caseFile = cases.createCase("Presença técnica");
+    caseFile = cases.addInvestigation(caseFile, cases.snapshotInvestigation({
+        id: "stack-alice",
+        target_type: "username",
+        target: "@alice",
+        findings: [{ type: "profile_url", value: "https://stackoverflow.com/users/42/alice", sources: ["stack_overflow"], state: "observed" }],
+        stack_overflow: {
+            query: "alice",
+            status: "found",
+            profiles: [{
+                user_id: 42,
+                display_name: "Alice Dev",
+                profile_url: "https://stackoverflow.com/users/42/alice",
+                website_url: "https://github.com/alice",
+                reputation: 1200,
+                match_type: "linked_profile",
+                match_reason: "link público aponta para o mesmo username",
+                confidence: 0.9,
+                created_at: "2021-01-01T00:00:00Z"
+            }]
+        }
+    }));
+
+    const restored = cases.parseCase(cases.serializeCase(caseFile));
+    assert.equal(restored.investigations[0].stack_overflow.profiles[0].user_id, 42);
+    const graph = cases.buildGraph(restored);
+    assert.equal(graph.nodes.filter(function (node) { return node.url === "https://stackoverflow.com/users/42/alice"; }).length, 1);
+    assert.ok(graph.edges.some(function (edge) { return edge.label === "perfil candidato no Stack Overflow"; }));
+    assert.ok(graph.edges.some(function (edge) { return edge.label === "declara link"; }));
+    assert.ok(cases.comparisonSignals(restored.investigations[0]).some(function (signal) {
+        return signal.value === "https://stackoverflow.com/users/42/alice";
+    }));
+});

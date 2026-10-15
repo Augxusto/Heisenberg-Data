@@ -424,6 +424,20 @@ func (r *pdfRenderer) specializedAnalysis() {
 		}
 		r.inlineWarning("A associação ao mantenedor é um sinal de conta técnica e não confirma identidade civil.")
 	}
+	if stackOverflow := r.document.StackOverflow; stackOverflow != nil {
+		r.section("Presença técnica no Stack Overflow")
+		r.keyValue("Consulta", stackOverflow.Query)
+		r.keyValue("Status", stackOverflow.Status)
+		for _, profile := range stackOverflow.Profiles {
+			r.keyValue("Perfil candidato", profile.DisplayName+" · "+profile.ProfileURL)
+			r.keyValue("Correspondência", profile.MatchReason+fmt.Sprintf(" · %.0f%%", profile.Confidence*100))
+			r.keyValue("Reputação / medalhas", fmt.Sprintf("%d · %d ouro · %d prata · %d bronze", profile.Reputation, profile.BadgesGold, profile.BadgesSilver, profile.BadgesBronze))
+			if profile.WebsiteURL != "" {
+				r.keyValue("Link declarado", profile.WebsiteURL)
+			}
+		}
+		r.inlineWarning("Nome de exibição idêntico é apenas um candidato; um link público coincidente é um sinal mais forte, mas não confirma identidade civil.")
+	}
 	if dns := r.document.DomainDNS; dns != nil {
 		r.section("Dossiê técnico do domínio")
 		r.keyValue("Domínio", dns.Domain)

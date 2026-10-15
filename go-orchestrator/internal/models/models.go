@@ -458,6 +458,7 @@ type PublicPackage struct {
 	MatchType        string   `json:"match_type"`
 	FirstPublishedAt string   `json:"first_published_at,omitempty"`
 	PublishedAt      string   `json:"published_at,omitempty"`
+	Downloads        int64    `json:"downloads,omitempty"`
 }
 
 type PackageRegistryStatus struct {
@@ -474,6 +475,36 @@ type PackageIntelligenceReport struct {
 	Registries     []PackageRegistryStatus `json:"registries"`
 	CheckedAt      time.Time               `json:"checked_at"`
 	ObservedErrors []string                `json:"observed_errors,omitempty"`
+}
+
+// StackOverflowProfile representa uma conta pública encontrada por nome exato
+// ou por um link público que aponta para o mesmo username em outra plataforma.
+// O resultado continua sendo candidato: nomes de exibição não são identificadores.
+type StackOverflowProfile struct {
+	UserID       int64    `json:"user_id"`
+	DisplayName  string   `json:"display_name"`
+	ProfileURL   string   `json:"profile_url"`
+	WebsiteURL   string   `json:"website_url,omitempty"`
+	ProfileImage string   `json:"profile_image,omitempty"`
+	Reputation   int64    `json:"reputation"`
+	BadgesGold   int      `json:"badges_gold"`
+	BadgesSilver int      `json:"badges_silver"`
+	BadgesBronze int      `json:"badges_bronze"`
+	CreatedAt    string   `json:"created_at,omitempty"`
+	LastAccessAt string   `json:"last_access_at,omitempty"`
+	MatchType    string   `json:"match_type"`
+	MatchReason  string   `json:"match_reason"`
+	Confidence   float64  `json:"confidence"`
+	Tags         []string `json:"tags,omitempty"`
+}
+
+type StackOverflowReport struct {
+	Query          string                 `json:"query"`
+	Status         string                 `json:"status"`
+	Profiles       []StackOverflowProfile `json:"profiles,omitempty"`
+	CheckedAt      time.Time              `json:"checked_at"`
+	QuotaRemaining int                    `json:"quota_remaining,omitempty"`
+	BackoffSeconds int                    `json:"backoff_seconds,omitempty"`
 }
 
 // TimelineEvent representa uma data publicada por uma fonte ou uma observação
@@ -541,6 +572,7 @@ type Job struct {
 	DomainHistory *DomainHistoryReport        `json:"domain_history,omitempty"`
 	GitHub        *GitHubIntelligenceReport   `json:"github,omitempty"`
 	Packages      *PackageIntelligenceReport  `json:"packages,omitempty"`
+	StackOverflow *StackOverflowReport        `json:"stack_overflow,omitempty"`
 	Timeline      []TimelineEvent             `json:"timeline,omitempty"`
 	Progress      JobProgress                 `json:"progress"`
 	Pivots        PivotProgress               `json:"pivots"`

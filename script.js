@@ -519,6 +519,10 @@ function renderResults(job) {
         renderPackageIntelligence(job.packages);
     }
 
+    if (job.stack_overflow) {
+        renderStackOverflowPresence(job.stack_overflow);
+    }
+
     renderInvestigationTimeline(job.timeline || []);
 
     if ((!job.findings || job.findings.length === 0) && usernameProfiles.length === 0) {
@@ -3136,7 +3140,7 @@ function renderPackageIntelligence(report) {
             link.rel = "noopener noreferrer";
             link.textContent = pkg.name;
             const meta = document.createElement("span");
-            meta.textContent = [pkg.registry, pkg.version ? "v" + pkg.version : "", pkg.published_at ? "atualizado " + shortDomainDate(pkg.published_at) : ""].filter(Boolean).join(" · ");
+            meta.textContent = [pkg.registry, pkg.version ? "v" + pkg.version : "", pkg.downloads ? new Intl.NumberFormat("pt-BR").format(pkg.downloads) + " downloads" : "", pkg.published_at ? "atualizado " + shortDomainDate(pkg.published_at) : ""].filter(Boolean).join(" · ");
             main.appendChild(link);
             main.appendChild(meta);
             item.appendChild(main);
@@ -3185,6 +3189,72 @@ function packageRegistryStatusLabel(status) {
         not_found: "sem resultado",
         error: "indisponível"
     }[status] || status;
+}
+
+
+function renderStackOverflowPresence(report) {
+    const section = document.createElement("section");
+    section.className = "technical-presence";
+    section.setAttribute("aria-label", "Presença técnica pública no Stack Overflow");
+
+    const header = document.createElement("div");
+    header.className = "technical-presence-header";
+    const title = document.createElement("strong");
+    title.textContent = "STACK OVERFLOW / CANDIDATOS";
+    const profiles = Array.isArray(report.profiles) ? report.profiles : [];
+    const count = document.createElement("span");
+    count.textContent = profiles.length + (profiles.length === 1 ? " perfil" : " perfis");
+    header.appendChild(title);
+    header.appendChild(count);
+    section.appendChild(header);
+
+    if (!profiles.length) {
+        const empty = document.createElement("p");
+        empty.className = "technical-presence-empty";
+        empty.textContent = "nenhuma correspondência exata para " + (report.query || "o alvo");
+        section.appendChild(empty);
+    } else {
+        const list = document.createElement("ol");
+        list.className = "technical-presence-list";
+        profiles.forEach(function (profile) {
+            const item = document.createElement("li");
+            const identity = document.createElement("div");
+            identity.className = "technical-presence-identity";
+            const link = document.createElement("a");
+            link.href = profile.profile_url;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            link.textContent = profile.display_name || "perfil público";
+            const reason = document.createElement("span");
+            reason.textContent = profile.match_reason || "correspondência pública";
+            identity.appendChild(link);
+            identity.appendChild(reason);
+
+            const metrics = document.createElement("div");
+            metrics.className = "technical-presence-metrics";
+            metrics.textContent = new Intl.NumberFormat("pt-BR").format(profile.reputation || 0) + " reputação · " + Math.round((profile.confidence || 0) * 100) + "% sinal";
+            item.appendChild(identity);
+            item.appendChild(metrics);
+
+            if (profile.website_url) {
+                const declared = document.createElement("a");
+                declared.className = "technical-presence-declared";
+                declared.href = profile.website_url;
+                declared.target = "_blank";
+                declared.rel = "noopener noreferrer";
+                declared.textContent = "link declarado ↗";
+                item.appendChild(declared);
+            }
+            list.appendChild(item);
+        });
+        section.appendChild(list);
+    }
+
+    const footer = document.createElement("p");
+    footer.className = "technical-presence-caveat";
+    footer.textContent = "nome idêntico = candidato · link público coincidente = sinal mais forte · nenhum deles confirma identidade";
+    section.appendChild(footer);
+    resultsContainer.appendChild(section);
 }
 
 

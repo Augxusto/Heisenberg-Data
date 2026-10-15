@@ -56,6 +56,7 @@ type Document struct {
 	DomainHistory *models.DomainHistoryReport        `json:"domain_history,omitempty"`
 	GitHub        *models.GitHubIntelligenceReport   `json:"github,omitempty"`
 	Packages      *models.PackageIntelligenceReport  `json:"packages,omitempty"`
+	StackOverflow *models.StackOverflowReport        `json:"stack_overflow,omitempty"`
 }
 
 type Investigation struct {
@@ -140,6 +141,7 @@ func Build(job *models.Job, view View, generatedAt time.Time) Document {
 		DomainHistory: cloneDomainHistoryReport(job.DomainHistory),
 		GitHub:        cloneGitHubReport(job.GitHub),
 		Packages:      clonePackageReport(job.Packages),
+		StackOverflow: cloneStackOverflowReport(job.StackOverflow),
 		Warnings:      reportWarnings(job),
 		Pivots:        job.Pivots,
 	}
@@ -301,6 +303,12 @@ func reportSources(job *models.Job) []Source {
 			add("repositório · "+pkg.Name, pkg.RepositoryURL)
 		}
 	}
+	if job.StackOverflow != nil {
+		for _, profile := range job.StackOverflow.Profiles {
+			add("Stack Overflow · "+profile.DisplayName, profile.ProfileURL)
+			add("link público · "+profile.DisplayName, profile.WebsiteURL)
+		}
+	}
 	sort.SliceStable(sources, func(i, j int) bool {
 		if sources[i].Name == sources[j].Name {
 			return sources[i].URL < sources[j].URL
@@ -340,6 +348,9 @@ func reportWarnings(job *models.Job) []string {
 	}
 	if job.Packages != nil && len(job.Packages.Packages) > 0 {
 		warnings = append(warnings, "A manutenção pública de um pacote vincula uma conta técnica ao projeto, mas não confirma a identidade civil do titular.")
+	}
+	if job.StackOverflow != nil && len(job.StackOverflow.Profiles) > 0 {
+		warnings = append(warnings, "Contas do Stack Overflow localizadas por nome de exibição ou link público são candidatas e não confirmam identidade civil.")
 	}
 	if job.Pivots.SkippedBudget > 0 {
 		warnings = append(warnings, fmt.Sprintf("%d pivô(s) foram ignorados porque o orçamento da investigação foi atingido.", job.Pivots.SkippedBudget))
@@ -508,6 +519,18 @@ func clonePackageReport(value *models.PackageIntelligenceReport) *models.Package
 	}
 	copy.Registries = append([]models.PackageRegistryStatus(nil), value.Registries...)
 	copy.ObservedErrors = append([]string(nil), value.ObservedErrors...)
+	return &copy
+}
+
+func cloneStackOverflowReport(value *models.StackOverflowReport) *models.StackOverflowReport {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	copy.Profiles = append([]models.StackOverflowProfile(nil), value.Profiles...)
+	for index := range copy.Profiles {
+		copy.Profiles[index].Tags = append([]string(nil), value.Profiles[index].Tags...)
+	}
 	return &copy
 }
 
