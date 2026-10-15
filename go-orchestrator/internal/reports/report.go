@@ -55,6 +55,7 @@ type Document struct {
 	DomainNetwork *models.DomainInfrastructureReport `json:"domain_network,omitempty"`
 	DomainHistory *models.DomainHistoryReport        `json:"domain_history,omitempty"`
 	GitHub        *models.GitHubIntelligenceReport   `json:"github,omitempty"`
+	Packages      *models.PackageIntelligenceReport  `json:"packages,omitempty"`
 }
 
 type Investigation struct {
@@ -138,6 +139,7 @@ func Build(job *models.Job, view View, generatedAt time.Time) Document {
 		DomainNetwork: cloneDomainInfrastructureReport(job.DomainNetwork),
 		DomainHistory: cloneDomainHistoryReport(job.DomainHistory),
 		GitHub:        cloneGitHubReport(job.GitHub),
+		Packages:      clonePackageReport(job.Packages),
 		Warnings:      reportWarnings(job),
 		Pivots:        job.Pivots,
 	}
@@ -293,6 +295,12 @@ func reportSources(job *models.Job) []Source {
 	for _, event := range job.Timeline {
 		add(event.Source, event.URL)
 	}
+	if job.Packages != nil {
+		for _, pkg := range job.Packages.Packages {
+			add(pkg.Registry+" · "+pkg.Name, pkg.URL)
+			add("repositório · "+pkg.Name, pkg.RepositoryURL)
+		}
+	}
 	sort.SliceStable(sources, func(i, j int) bool {
 		if sources[i].Name == sources[j].Name {
 			return sources[i].URL < sources[j].URL
@@ -329,6 +337,9 @@ func reportWarnings(job *models.Job) []string {
 	}
 	if job.GitHub != nil && job.GitHub.Found {
 		warnings = append(warnings, "Metadados, organizações, chaves e assinaturas públicas do GitHub são sinais técnicos; isoladamente, não confirmam identidade civil.")
+	}
+	if job.Packages != nil && len(job.Packages.Packages) > 0 {
+		warnings = append(warnings, "A manutenção pública de um pacote vincula uma conta técnica ao projeto, mas não confirma a identidade civil do titular.")
 	}
 	if job.Pivots.SkippedBudget > 0 {
 		warnings = append(warnings, fmt.Sprintf("%d pivô(s) foram ignorados porque o orçamento da investigação foi atingido.", job.Pivots.SkippedBudget))
@@ -483,6 +494,20 @@ func cloneGitHubReport(value *models.GitHubIntelligenceReport) *models.GitHubInt
 			copy.Languages[language] = count
 		}
 	}
+	return &copy
+}
+
+func clonePackageReport(value *models.PackageIntelligenceReport) *models.PackageIntelligenceReport {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	copy.Packages = append([]models.PublicPackage(nil), value.Packages...)
+	for index := range copy.Packages {
+		copy.Packages[index].Maintainers = append([]string(nil), value.Packages[index].Maintainers...)
+	}
+	copy.Registries = append([]models.PackageRegistryStatus(nil), value.Registries...)
+	copy.ObservedErrors = append([]string(nil), value.ObservedErrors...)
 	return &copy
 }
 

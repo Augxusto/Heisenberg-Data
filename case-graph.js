@@ -136,6 +136,31 @@
         }).slice(0, 100) : [];
     }
 
+    function copyPackageReport(report) {
+        if (!report || typeof report !== "object") {
+            return null;
+        }
+        return {
+            username: cleanText(report.username).slice(0, 160),
+            packages: Array.isArray(report.packages) ? report.packages.map(function (item) {
+                const url = cleanText(item.url);
+                const repositoryURL = cleanText(item.repository_url);
+                return {
+                    registry: cleanText(item.registry).slice(0, 40),
+                    name: cleanText(item.name).slice(0, 240),
+                    version: cleanText(item.version).slice(0, 80),
+                    description: cleanText(item.description).slice(0, 500),
+                    url: /^https?:\/\//i.test(url) ? url.slice(0, 1500) : "",
+                    repository_url: /^https?:\/\//i.test(repositoryURL) ? repositoryURL.slice(0, 1500) : "",
+                    maintainers: Array.isArray(item.maintainers) ? item.maintainers.map(String).slice(0, 20) : [],
+                    match_type: cleanText(item.match_type).slice(0, 80),
+                    first_published_at: item.first_published_at || null,
+                    published_at: item.published_at || null
+                };
+            }).filter(function (item) { return item.registry && item.name; }).slice(0, 40) : []
+        };
+    }
+
     function snapshotInvestigation(job, profiles) {
         if (!job || !job.id || !job.target_type) {
             throw new Error("Investigação inválida para inclusão no caso.");
@@ -169,6 +194,7 @@
                 username_candidate: cleanText(job.email_analysis.username_candidate).slice(0, 160)
             } : null,
             domain_network: copyDomainNetwork(job.domain_network),
+            packages: copyPackageReport(job.packages),
             timeline: copyTimeline(job.timeline)
         };
     }
@@ -197,6 +223,7 @@
             username_candidate: cleanText(item.email.username_candidate).slice(0, 160)
         } : null;
 		const domainNetwork = copyDomainNetwork(item.domain_network);
+		const packages = copyPackageReport(item.packages);
 
         return {
             id: cleanText(item.id, makeId("investigation")),
@@ -211,6 +238,7 @@
             cnpj: cnpj,
             email: email,
             domain_network: domainNetwork,
+            packages: packages,
             timeline: copyTimeline(item.timeline)
         };
     }
@@ -293,6 +321,9 @@
         if (value === "location") {
             return "location";
         }
+        if (value === "package") {
+            return "package";
+        }
         return "evidence";
     }
 
@@ -362,6 +393,12 @@
                 (address.asns || []).forEach(function (number) {
                     add("network", "AS" + number, "asn", "observed", ["rede pública"]);
                 });
+            });
+        }
+        if (investigation.packages) {
+            (investigation.packages.packages || []).forEach(function (pkg) {
+                add("package", pkg.registry + ":" + pkg.name, "package", "observed", [pkg.registry]);
+                add("profile", pkg.repository_url, "package_repository", "derived", [pkg.registry]);
             });
         }
         return Array.from(signals.values()).sort(function (a, b) {
@@ -477,7 +514,8 @@
             username_candidate: "possível nome de usuário",
             ip_address: "resolve para",
             network_prefix: "pertence ao prefixo",
-            asn: "anunciado por"
+            asn: "anunciado por",
+            package: "pacote público"
         }[type] || "evidência pública";
     }
 
@@ -510,9 +548,13 @@
                 return cleanText(profile.profile_url).toLowerCase();
             }).filter(Boolean));
 			const hasNetworkChain = investigation.domain_network && investigation.domain_network.addresses.length;
+			const hasPackageChain = investigation.packages && investigation.packages.packages.length;
 
             (investigation.findings || []).forEach(function (finding, index) {
 				if (hasNetworkChain && ["ip_address", "network_prefix", "asn"].includes(finding.type)) {
+					return;
+				}
+				if (hasPackageChain && finding.type === "package") {
 					return;
 				}
                 if (finding.type === "profile_url" && profileURLs.has(cleanText(finding.value).toLowerCase())) {
@@ -585,6 +627,31 @@
                     connect(profileId, companyId, "declara vínculo", "observed");
                 }
             });
+
+            if (hasPackageChain) {
+                investigation.packages.packages.forEach(function (pkg) {
+                    const packageId = graphNode(
+                        nodes,
+                        "package:" + pkg.registry.toLowerCase() + ":" + pkg.name.toLowerCase(),
+                        pkg.name,
+                        "entity",
+                        pkg.registry + (pkg.version ? " · " + pkg.version : ""),
+                        pkg.url
+                    );
+                    connect(targetId, packageId, "mantém pacote no " + pkg.registry, "observed");
+                    if (pkg.repository_url) {
+                        const repositoryId = graphNode(
+                            nodes,
+                            "source:" + pkg.repository_url.toLowerCase(),
+                            "código-fonte · " + pkg.name,
+                            "source",
+                            pkg.repository_url,
+                            pkg.repository_url
+                        );
+                        connect(packageId, repositoryId, "repositório declarado", "derived");
+                    }
+                });
+            }
 
             if (investigation.cnpj && investigation.cnpj.status === "found") {
                 const companyLabel = investigation.cnpj.trade_name || investigation.cnpj.legal_name || "Empresa localizada";

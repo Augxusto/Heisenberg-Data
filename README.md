@@ -88,6 +88,15 @@ Quando o alvo é um username, a consulta exata ao GitHub também monta um dossi�
 
 A API pública funciona sem chave, mas tem limite baixo. Defina `GITHUB_TOKEN` para aumentar a cota. Chaves, organizações e assinaturas são sinais técnicos e não confirmam sozinhos que duas contas pertençam à mesma pessoa.
 
+### Pacotes públicos por username
+
+- Consulta o índice público do npm pelo mantenedor exato e valida o username retornado antes de registrar o pacote.
+- Lê a página pública do usuário no PyPI para descobrir projetos e confirma os papéis de owner/maintainer pelo JSON oficial de cada projeto.
+- Exibe pacote, versão, descrição, datas públicas e repositório declarado, sem baixar nem executar o conteúdo publicado.
+- Mantém falhas do npm e do PyPI separadas: um registro indisponível não descarta resultados válidos do outro.
+- Adiciona pacotes e repositórios ao caso local, ao grafo, à comparação, à linha do tempo e aos relatórios exportáveis.
+- Trata manutenção pública como vínculo com uma conta técnica; não como confirmação automática de identidade civil.
+
 ### Linha do tempo pública
 
 - Consolida datas declaradas de criação e atualização do GitHub, criação dos repositórios recentes, eventos cadastrais de domínio via RDAP, abertura e situação cadastral de CNPJ e datas públicas de incidentes de email.
@@ -195,6 +204,8 @@ O XposedOrNot recebe o email completo na URL. Use essa consulta somente para ema
 | Fonte | Uso | Autenticação | Endpoint principal |
 | --- | --- | --- | --- |
 | GitHub REST API | Pessoas, perfis com email público e commits por email de autoria | Token opcional | `/search/users`, `/users/{login}` e `/search/commits` |
+| npm Public Registry API | Pacotes associados ao mantenedor público | Não | `/-/v1/search?text=maintainer:{username}` |
+| PyPI | Projetos listados no perfil público e metadados de owner/maintainer | Não | `/user/{username}/` e `/pypi/{project}/json` |
 | Gravatar Public API v3 | Perfil público associado ao hash SHA-256 do email | Chave opcional | `/profiles/{sha256}` |
 | keys.openpgp.org | Identidade e fingerprint de chave OpenPGP publicada com opt-in | Não | `/pks/lookup?op=index&options=mr` |
 | BrasilAPI / Minha Receita | Dados cadastrais públicos de empresas por CNPJ | Não | `/api/cnpj/v1/{cnpj}` |

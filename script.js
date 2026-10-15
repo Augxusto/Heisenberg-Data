@@ -515,6 +515,10 @@ function renderResults(job) {
         renderGitHubIntelligence(job.github);
     }
 
+    if (job.packages) {
+        renderPackageIntelligence(job.packages);
+    }
+
     renderInvestigationTimeline(job.timeline || []);
 
     if ((!job.findings || job.findings.length === 0) && usernameProfiles.length === 0) {
@@ -1714,6 +1718,7 @@ function comparisonCategoryLabel(category) {
         network: "infraestrutura",
         organization: "organização",
         location: "localidade",
+        package: "pacote",
         evidence: "evidência"
     }[category] || "evidência";
 }
@@ -3087,6 +3092,102 @@ function appendGitHubBlock(container, label, content) {
 }
 
 
+function renderPackageIntelligence(report) {
+    const section = document.createElement("section");
+    section.className = "package-intelligence";
+    section.setAttribute("aria-label", "Pacotes públicos associados ao username");
+
+    const header = document.createElement("div");
+    header.className = "package-intelligence-header";
+    const title = document.createElement("strong");
+    title.textContent = "PACOTES / REGISTROS PÚBLICOS";
+    const count = document.createElement("span");
+    const packages = Array.isArray(report.packages) ? report.packages : [];
+    count.textContent = packages.length + (packages.length === 1 ? " pacote" : " pacotes");
+    header.appendChild(title);
+    header.appendChild(count);
+    section.appendChild(header);
+
+    const registryLine = document.createElement("div");
+    registryLine.className = "package-registry-line";
+    (report.registries || []).forEach(function (registry) {
+        const item = document.createElement(registry.url ? "a" : "span");
+        item.className = "package-registry-status package-registry-" + registry.status;
+        item.textContent = registry.registry + " " + registry.count + " · " + packageRegistryStatusLabel(registry.status);
+        if (registry.url) {
+            item.href = registry.url;
+            item.target = "_blank";
+            item.rel = "noopener noreferrer";
+        }
+        registryLine.appendChild(item);
+    });
+    section.appendChild(registryLine);
+
+    if (packages.length) {
+        const list = document.createElement("ol");
+        list.className = "package-list";
+        packages.forEach(function (pkg) {
+            const item = document.createElement("li");
+            const main = document.createElement("div");
+            main.className = "package-main";
+            const link = document.createElement("a");
+            link.href = pkg.url;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            link.textContent = pkg.name;
+            const meta = document.createElement("span");
+            meta.textContent = [pkg.registry, pkg.version ? "v" + pkg.version : "", pkg.published_at ? "atualizado " + shortDomainDate(pkg.published_at) : ""].filter(Boolean).join(" · ");
+            main.appendChild(link);
+            main.appendChild(meta);
+            item.appendChild(main);
+            if (pkg.description) {
+                const description = document.createElement("p");
+                description.textContent = pkg.description;
+                item.appendChild(description);
+            }
+            if (pkg.repository_url) {
+                const repository = document.createElement("a");
+                repository.className = "package-repository-link";
+                repository.href = pkg.repository_url;
+                repository.target = "_blank";
+                repository.rel = "noopener noreferrer";
+                repository.textContent = "código-fonte ↗";
+                item.appendChild(repository);
+            }
+            list.appendChild(item);
+        });
+        section.appendChild(list);
+    } else {
+        const empty = document.createElement("p");
+        empty.className = "package-empty";
+        empty.textContent = "Nenhum pacote com associação exata a @" + (report.username || "alvo") + " foi localizado.";
+        section.appendChild(empty);
+    }
+
+    if (report.observed_errors && report.observed_errors.length) {
+        const partial = document.createElement("p");
+        partial.className = "package-partial-errors";
+        partial.textContent = "coleta parcial · " + report.observed_errors.join(" · ");
+        section.appendChild(partial);
+    }
+
+    const caveat = document.createElement("p");
+    caveat.className = "package-caveat";
+    caveat.textContent = "mantenedor público vincula uma conta técnica ao pacote; não confirma identidade civil";
+    section.appendChild(caveat);
+    resultsContainer.appendChild(section);
+}
+
+
+function packageRegistryStatusLabel(status) {
+    return {
+        ok: "consultado",
+        not_found: "sem resultado",
+        error: "indisponível"
+    }[status] || status;
+}
+
+
 function renderInvestigationTimeline(events, destination) {
 
     if (!Array.isArray(events) || events.length === 0) {
@@ -3135,7 +3236,7 @@ function renderInvestigationTimeline(events, destination) {
 
     function categoryForEvent(event) {
         if (event.kind === "breach") return "incident";
-        if (event.entity_type === "account" || event.entity_type === "repository") return "identity";
+        if (event.entity_type === "account" || event.entity_type === "repository" || event.entity_type === "package") return "identity";
         if (event.entity_type === "domain" || event.entity_type === "company") return "domain";
         return "technical";
     }
@@ -3229,6 +3330,8 @@ function timelineEventTitle(event) {
         account_created: "conta criada",
         account_updated: "perfil atualizado",
         repository_created: "repositório criado",
+        package_first_published: "pacote publicado",
+        package_updated: "pacote atualizado",
         domain_registered: "domínio registrado",
         domain_updated: "registro atualizado",
         domain_expiration: "expiração informada",
@@ -3262,7 +3365,6 @@ function formatTimelineDate(value) {
         day: "2-digit", month: "short", year: "numeric", timeZone: "UTC"
     }).format(date).replace(/\./g, "");
 }
-
 
 
 function setSearching(isSearching, label) {

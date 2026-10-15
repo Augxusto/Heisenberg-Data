@@ -185,6 +185,10 @@ func (o *Orchestrator) GetJob(id string) (*models.Job, bool) {
 		reportCopy := cloneGitHubReport(*job.GitHub)
 		snapshot.GitHub = &reportCopy
 	}
+	if job.Packages != nil {
+		reportCopy := clonePackageReport(*job.Packages)
+		snapshot.Packages = &reportCopy
+	}
 	return &snapshot, true
 }
 
@@ -264,6 +268,7 @@ func (o *Orchestrator) runJob(jobID string) {
 		storedJob.DomainNetwork = extractDomainInfrastructureReport(results)
 		storedJob.DomainHistory = extractDomainHistoryReport(results)
 		storedJob.GitHub = extractGitHubReport(results)
+		storedJob.Packages = extractPackageReport(results)
 		storedJob.Timeline = buildTimeline(storedJob)
 		if target.Type == models.TargetPerson && target.Person != nil {
 			storedJob.Candidates = ResolvePeople(*target.Person, storedJob.Evidence)
@@ -638,6 +643,14 @@ func normalize(results []models.ModuleResult) []models.Finding {
 				})
 			}
 
+		case models.PackageIntelligenceReport:
+			for _, pkg := range data.Packages {
+				findings = append(findings, models.Finding{
+					Type: "package", Value: pkg.Registry + ":" + pkg.Name, Sources: []string{r.Source},
+					Confidence: 0.9, State: models.EvidenceObserved, FetchedAt: r.FetchedAt,
+				})
+			}
+
 		case models.EmailBreachReport:
 			// Exposição fica em uma seção própria do relatório e nunca entra no
 			// score de identidade ou reputação.
@@ -827,6 +840,16 @@ func extractGitHubReport(results []models.ModuleResult) *models.GitHubIntelligen
 	return nil
 }
 
+func extractPackageReport(results []models.ModuleResult) *models.PackageIntelligenceReport {
+	for _, result := range results {
+		if report, ok := result.Data.(models.PackageIntelligenceReport); ok {
+			copy := clonePackageReport(report)
+			return &copy
+		}
+	}
+	return nil
+}
+
 func cloneDomainDNSReport(report models.DomainDNSReport) models.DomainDNSReport {
 	report.IPv4 = append([]string(nil), report.IPv4...)
 	report.IPv6 = append([]string(nil), report.IPv6...)
@@ -886,6 +909,16 @@ func cloneGitHubReport(report models.GitHubIntelligenceReport) models.GitHubInte
 	report.CommitSignatures = append([]models.GitHubCommitSignature(nil), report.CommitSignatures...)
 	report.ObservedErrors = append([]string(nil), report.ObservedErrors...)
 	report.Languages = cloneIntMap(report.Languages)
+	return report
+}
+
+func clonePackageReport(report models.PackageIntelligenceReport) models.PackageIntelligenceReport {
+	report.Packages = append([]models.PublicPackage(nil), report.Packages...)
+	for index := range report.Packages {
+		report.Packages[index].Maintainers = append([]string(nil), report.Packages[index].Maintainers...)
+	}
+	report.Registries = append([]models.PackageRegistryStatus(nil), report.Registries...)
+	report.ObservedErrors = append([]string(nil), report.ObservedErrors...)
 	return report
 }
 

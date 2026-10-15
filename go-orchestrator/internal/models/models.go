@@ -445,6 +445,37 @@ type GitHubIntelligenceReport struct {
 	ObservedErrors    []string                `json:"observed_errors,omitempty"`
 }
 
+// PublicPackage registra somente metadados publicados pelos próprios registros.
+// A associação ao username é uma evidência de conta técnica, não de identidade civil.
+type PublicPackage struct {
+	Registry         string   `json:"registry"`
+	Name             string   `json:"name"`
+	Version          string   `json:"version,omitempty"`
+	Description      string   `json:"description,omitempty"`
+	URL              string   `json:"url"`
+	RepositoryURL    string   `json:"repository_url,omitempty"`
+	Maintainers      []string `json:"maintainers,omitempty"`
+	MatchType        string   `json:"match_type"`
+	FirstPublishedAt string   `json:"first_published_at,omitempty"`
+	PublishedAt      string   `json:"published_at,omitempty"`
+}
+
+type PackageRegistryStatus struct {
+	Registry string `json:"registry"`
+	Status   string `json:"status"`
+	Count    int    `json:"count"`
+	URL      string `json:"url,omitempty"`
+	Error    string `json:"error,omitempty"`
+}
+
+type PackageIntelligenceReport struct {
+	Username       string                  `json:"username"`
+	Packages       []PublicPackage         `json:"packages,omitempty"`
+	Registries     []PackageRegistryStatus `json:"registries"`
+	CheckedAt      time.Time               `json:"checked_at"`
+	ObservedErrors []string                `json:"observed_errors,omitempty"`
+}
+
 // TimelineEvent representa uma data publicada por uma fonte ou uma observação
 // histórica. Meaning deixa explícito se a data foi declarada, observada ou se
 // representa apenas uma janela de validade técnica.
@@ -509,6 +540,7 @@ type Job struct {
 	DomainNetwork *DomainInfrastructureReport `json:"domain_network,omitempty"`
 	DomainHistory *DomainHistoryReport        `json:"domain_history,omitempty"`
 	GitHub        *GitHubIntelligenceReport   `json:"github,omitempty"`
+	Packages      *PackageIntelligenceReport  `json:"packages,omitempty"`
 	Timeline      []TimelineEvent             `json:"timeline,omitempty"`
 	Progress      JobProgress                 `json:"progress"`
 	Pivots        PivotProgress               `json:"pivots"`

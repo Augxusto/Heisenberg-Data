@@ -283,3 +283,39 @@ test("comparação recusa o mesmo alvo e nunca expõe CPF", function () {
     }, /duas investigações diferentes/);
     assert.equal(JSON.stringify(cases.comparisonSignals(caseFile.investigations[0])).includes("529.982.247-25"), false);
 });
+
+test("pacotes públicos permanecem no caso, no grafo e na comparação", function () {
+    function packageJob(id, target) {
+        return {
+            id: id,
+            target_type: "username",
+            target: target,
+            findings: [{ type: "package", value: "npm:shared-tool", sources: ["package_intelligence"], state: "observed" }],
+            packages: {
+                username: target.replace(/^@/, ""),
+                packages: [{
+                    registry: "npm",
+                    name: "shared-tool",
+                    version: "1.2.0",
+                    url: "https://www.npmjs.com/package/shared-tool",
+                    repository_url: "https://github.com/example/shared-tool",
+                    maintainers: [target.replace(/^@/, "")],
+                    match_type: "maintainer"
+                }]
+            }
+        };
+    }
+
+    let caseFile = cases.createCase("Pacotes");
+    caseFile = cases.addInvestigation(caseFile, cases.snapshotInvestigation(packageJob("pkg-a", "@alice")));
+    caseFile = cases.addInvestigation(caseFile, cases.snapshotInvestigation(packageJob("pkg-b", "@bob")));
+    const restored = cases.parseCase(cases.serializeCase(caseFile));
+    assert.equal(restored.investigations[0].packages.packages[0].name, "shared-tool");
+
+    const graph = cases.buildGraph(restored);
+    assert.equal(graph.nodes.filter(function (node) { return node.label === "shared-tool"; }).length, 1);
+    assert.ok(graph.edges.some(function (edge) { return edge.label === "mantém pacote no npm"; }));
+
+    const comparison = cases.compareInvestigations(restored, "pkg-a", "pkg-b");
+    assert.ok(comparison.shared.some(function (signal) { return signal.category === "package"; }));
+});

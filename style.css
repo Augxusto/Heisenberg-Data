@@ -3828,6 +3828,147 @@ a.domain-history-url:focus-visible {
     }
 }
 
+/* Registros de pacotes: inventário técnico compacto, sem cartões decorativos. */
+.package-intelligence {
+    margin: 1.2rem 0 0;
+    border-top: 2px solid #4c6870;
+    color: #b8c5c8;
+    font-family: 'IBM Plex Mono', monospace;
+}
+
+.package-intelligence-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.72rem 0;
+    border-bottom: 1px solid #263238;
+}
+
+.package-intelligence-header strong {
+    color: #b8c9cd;
+    font-size: 0.66rem;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+}
+
+.package-intelligence-header span {
+    color: #697a81;
+    font-size: 0.6rem;
+}
+
+.package-registry-line {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 1rem;
+    padding: 0.55rem 0;
+    border-bottom: 1px solid #1c292f;
+}
+
+.package-registry-status {
+    color: #7f9298;
+    font-size: 0.6rem;
+    text-decoration: none;
+}
+
+a.package-registry-status:hover,
+a.package-registry-status:focus-visible {
+    color: #a9c8ce;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.package-registry-error {
+    color: #aa7777;
+}
+
+.package-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.package-list li {
+    display: grid;
+    grid-template-columns: minmax(12rem, 0.8fr) minmax(0, 1fr) auto;
+    gap: 0.8rem;
+    padding: 0.65rem 0;
+    border-bottom: 1px solid #1c292f;
+}
+
+.package-main {
+    display: grid;
+    min-width: 0;
+    gap: 0.15rem;
+}
+
+.package-main a {
+    overflow: hidden;
+    color: #c4d1d4;
+    font-size: 0.69rem;
+    text-overflow: ellipsis;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.package-main a:hover,
+.package-main a:focus-visible,
+.package-repository-link:hover,
+.package-repository-link:focus-visible {
+    color: #8fc2ca;
+    text-decoration: underline;
+}
+
+.package-main span,
+.package-list p,
+.package-repository-link {
+    font-size: 0.59rem;
+    line-height: 1.45;
+}
+
+.package-main span {
+    color: #65777e;
+}
+
+.package-list p {
+    margin: 0;
+    color: #829197;
+}
+
+.package-repository-link {
+    align-self: start;
+    color: #708a91;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.package-empty,
+.package-partial-errors,
+.package-caveat {
+    margin: 0;
+    padding: 0.65rem 0;
+    color: #65777e;
+    font-size: 0.59rem;
+    line-height: 1.5;
+}
+
+.package-partial-errors {
+    color: #a47777;
+}
+
+.package-caveat {
+    border-top: 1px solid #263238;
+    color: #68766d;
+    text-transform: uppercase;
+}
+
+@media (max-width: 680px) {
+    .package-list li {
+        grid-template-columns: 1fr;
+        gap: 0.25rem;
+    }
+}
+
 /* Linha do tempo: eixo documental, sem aparência de feed ou coleção de cards. */
 .investigation-timeline {
     margin: 1.2rem 0 0;

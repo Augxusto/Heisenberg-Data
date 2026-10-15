@@ -402,6 +402,28 @@ func (r *pdfRenderer) specializedAnalysis() {
 			r.inlineWarning("Esses sinais públicos não confirmam por si só a identidade civil do titular.")
 		}
 	}
+	if packages := r.document.Packages; packages != nil {
+		r.section("Pacotes públicos")
+		r.keyValue("Username consultado", packages.Username)
+		for _, registry := range packages.Registries {
+			r.keyValue(registry.Registry, fmt.Sprintf("%d pacote(s) · %s", registry.Count, registry.Status))
+		}
+		for _, pkg := range packages.Packages {
+			label := pkg.Registry + " · " + pkg.Name
+			detail := pkg.Version
+			if pkg.Description != "" {
+				detail += " · " + pkg.Description
+			}
+			r.keyValue(label, strings.Trim(detail, " ·"))
+			if pkg.URL != "" {
+				r.keyValue("Fonte", pkg.URL)
+			}
+		}
+		if len(packages.ObservedErrors) > 0 {
+			r.inlineWarning("Coleta parcial: " + strings.Join(packages.ObservedErrors, " | "))
+		}
+		r.inlineWarning("A associação ao mantenedor é um sinal de conta técnica e não confirma identidade civil.")
+	}
 	if dns := r.document.DomainDNS; dns != nil {
 		r.section("Dossiê técnico do domínio")
 		r.keyValue("Domínio", dns.Domain)

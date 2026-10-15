@@ -82,6 +82,21 @@ func buildTimeline(job *models.Job) []models.TimelineEvent {
 		}
 	}
 
+	if packages := job.Packages; packages != nil {
+		for _, pkg := range packages.Packages {
+			add(models.TimelineEvent{
+				At: parseTimelineDate(pkg.FirstPublishedAt), Kind: "package_first_published", Meaning: "declared", EntityType: "package", Entity: pkg.Name,
+				Title: "Pacote publicado pela primeira vez", Detail: pkg.Registry, Source: pkg.Registry, URL: pkg.URL,
+			})
+			if pkg.PublishedAt != pkg.FirstPublishedAt {
+				add(models.TimelineEvent{
+					At: parseTimelineDate(pkg.PublishedAt), Kind: "package_updated", Meaning: "declared", EntityType: "package", Entity: pkg.Name,
+					Title: "Pacote atualizado", Detail: pkg.Version + " · " + pkg.Registry, Source: pkg.Registry, URL: pkg.URL,
+				})
+			}
+		}
+	}
+
 	if breach := job.BreachReport; breach != nil {
 		for _, item := range breach.Breaches {
 			add(models.TimelineEvent{
