@@ -255,6 +255,169 @@
         };
     }
 
+    function canonicalComparisonValue(value, category) {
+        let normalized = cleanText(value).toLowerCase();
+        if (category === "profile") {
+            try {
+                const parsed = new URL(normalized);
+                parsed.hash = "";
+                parsed.search = "";
+                normalized = parsed.toString().replace(/\/$/, "");
+            } catch (error) {
+                normalized = normalized.replace(/\/$/, "");
+            }
+        }
+        if (category === "username") {
+            normalized = normalized.replace(/^@/, "");
+        }
+        return normalized;
+    }
+
+    function comparisonCategory(type) {
+        const value = cleanText(type).toLowerCase();
+        if (["domain", "cname", "email_domain", "institutional_domain"].includes(value)) {
+            return "domain";
+        }
+        if (value === "profile_url") {
+            return "profile";
+        }
+        if (["username", "username_candidate"].includes(value)) {
+            return "username";
+        }
+        if (["ip_address", "network_prefix", "asn"].includes(value)) {
+            return "network";
+        }
+        if (["legal_name", "trade_name", "company", "organization"].includes(value)) {
+            return "organization";
+        }
+        if (value === "location") {
+            return "location";
+        }
+        return "evidence";
+    }
+
+    function strongestState(first, second) {
+        const rank = { contradicted: 0, derived: 1, observed: 2, corroborated: 3, verified: 4 };
+        return (rank[second] || 0) > (rank[first] || 0) ? second : first;
+    }
+
+    function comparisonSignals(investigation) {
+        if (!investigation || investigation.target_type === "cpf") {
+            return [];
+        }
+        const signals = new Map();
+
+        function add(category, value, type, state, sources) {
+            const cleanValue = cleanText(value);
+            if (!cleanValue || category === "cpf") {
+                return;
+            }
+            const canonical = canonicalComparisonValue(cleanValue, category);
+            if (!canonical) {
+                return;
+            }
+            const key = category + ":" + canonical;
+            const sourceList = Array.isArray(sources) ? sources.map(String).filter(Boolean) : [];
+            if (signals.has(key)) {
+                const current = signals.get(key);
+                current.state = strongestState(current.state, cleanText(state, "observed"));
+                current.sources = Array.from(new Set(current.sources.concat(sourceList))).slice(0, 20);
+                return;
+            }
+            signals.set(key, {
+                key: key,
+                category: category,
+                type: cleanText(type, "evidence"),
+                value: cleanValue.slice(0, 1000),
+                state: cleanText(state, "observed"),
+                sources: sourceList.slice(0, 20)
+            });
+        }
+
+        (investigation.findings || []).forEach(function (finding) {
+            if (cleanText(finding.type).toLowerCase() === "cpf") {
+                return;
+            }
+            add(comparisonCategory(finding.type), finding.value, finding.type, finding.state, finding.sources);
+        });
+        (investigation.profiles || []).forEach(function (profile) {
+            add("profile", profile.profile_url, "profile_url", "observed", [profile.source]);
+            add("username", profile.username, "username", "observed", [profile.source]);
+            add("organization", profile.company, "company", "observed", [profile.source]);
+            add("location", profile.location, "location", "observed", [profile.source]);
+        });
+        if (investigation.email) {
+            add("domain", investigation.email.domain, "email_domain", "derived", ["análise de email"]);
+            add("username", investigation.email.username_candidate, "username_candidate", "derived", ["análise de email"]);
+        }
+        if (investigation.cnpj && investigation.cnpj.status === "found") {
+            add("organization", investigation.cnpj.legal_name, "legal_name", "verified", ["cadastro empresarial"]);
+            add("organization", investigation.cnpj.trade_name, "trade_name", "verified", ["cadastro empresarial"]);
+            add("domain", investigation.cnpj.institutional_domain, "institutional_domain", "derived", ["cadastro empresarial"]);
+        }
+        if (investigation.domain_network) {
+            (investigation.domain_network.addresses || []).forEach(function (address) {
+                add("network", address.address, "ip_address", "observed", ["rede pública"]);
+                add("network", address.prefix, "network_prefix", "observed", ["rede pública"]);
+                (address.asns || []).forEach(function (number) {
+                    add("network", "AS" + number, "asn", "observed", ["rede pública"]);
+                });
+            });
+        }
+        return Array.from(signals.values()).sort(function (a, b) {
+            return a.category.localeCompare(b.category) || a.value.localeCompare(b.value);
+        });
+    }
+
+    function compareInvestigations(caseFile, leftId, rightId) {
+        const normalized = normalizeCase(caseFile);
+        const eligible = normalized.investigations.filter(function (item) {
+            return item.target_type !== "cpf";
+        });
+        const left = eligible.find(function (item) { return item.id === leftId; });
+        const right = eligible.find(function (item) { return item.id === rightId; });
+        if (!left || !right || left.id === right.id) {
+            throw new Error("Selecione duas investigações diferentes para comparar.");
+        }
+
+        const leftSignals = comparisonSignals(left);
+        const rightSignals = comparisonSignals(right);
+        const leftByKey = new Map(leftSignals.map(function (signal) { return [signal.key, signal]; }));
+        const rightByKey = new Map(rightSignals.map(function (signal) { return [signal.key, signal]; }));
+        const shared = leftSignals.filter(function (signal) { return rightByKey.has(signal.key); }).map(function (signal) {
+            const other = rightByKey.get(signal.key);
+            return {
+                key: signal.key,
+                category: signal.category,
+                type: signal.type,
+                value: signal.value,
+                left_state: signal.state,
+                right_state: other.state,
+                sources: Array.from(new Set(signal.sources.concat(other.sources))).slice(0, 20)
+            };
+        });
+        const leftOnly = leftSignals.filter(function (signal) { return !rightByKey.has(signal.key); });
+        const rightOnly = rightSignals.filter(function (signal) { return !leftByKey.has(signal.key); });
+        const distinctCategories = Array.from(new Set(leftOnly.map(function (item) { return item.category; }))).filter(function (category) {
+            return rightOnly.some(function (item) { return item.category === category; });
+        }).map(function (category) {
+            return {
+                category: category,
+                left: leftOnly.filter(function (item) { return item.category === category; }),
+                right: rightOnly.filter(function (item) { return item.category === category; })
+            };
+        });
+
+        return {
+            left: { id: left.id, target: left.target, target_type: left.target_type, signal_count: leftSignals.length },
+            right: { id: right.id, target: right.target, target_type: right.target_type, signal_count: rightSignals.length },
+            shared: shared,
+            left_only: leftOnly,
+            right_only: rightOnly,
+            distinct_categories: distinctCategories
+        };
+    }
+
     function serializeCase(caseFile) {
         return JSON.stringify(normalizeCase(caseFile), null, 2);
     }
@@ -477,6 +640,8 @@
         parseCase: parseCase,
         buildGraph: buildGraph,
         filterGraph: filterGraph,
+        comparisonSignals: comparisonSignals,
+        compareInvestigations: compareInvestigations,
         publicServiceName: publicServiceName,
         findingRelationshipLabel: findingRelationshipLabel
     };

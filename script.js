@@ -1202,9 +1202,18 @@ function renderCaseGraph(caseFile) {
         return all.concat(Array.isArray(investigation.timeline) ? investigation.timeline : []);
     }, []);
     const timelineButton = createGraphViewButton("Tempo (" + caseTimelineEvents.length + ")", false);
+    const comparableInvestigations = caseFile.investigations.filter(function (investigation) {
+        return investigation.target_type !== "cpf";
+    });
+    const comparisonButton = createGraphViewButton("Comparar", false);
+    comparisonButton.disabled = comparableInvestigations.length < 2;
+    comparisonButton.title = comparisonButton.disabled
+        ? "Adicione dois alvos não-CPF ao caso para comparar"
+        : "Comparar dois alvos do caso";
     viewSwitch.appendChild(mapButton);
     viewSwitch.appendChild(listButton);
     viewSwitch.appendChild(timelineButton);
+    viewSwitch.appendChild(comparisonButton);
 
     const headingActions = document.createElement("div");
     headingActions.className = "graph-heading-actions";
@@ -1466,28 +1475,258 @@ function renderCaseGraph(caseFile) {
     }
     section.appendChild(timelinePanel);
 
+    const comparisonPanel = document.createElement("div");
+    comparisonPanel.className = "graph-comparison-panel";
+    comparisonPanel.hidden = true;
+    if (comparableInvestigations.length >= 2) {
+        renderCaseComparison(caseFile, comparableInvestigations, comparisonPanel);
+    } else {
+        const comparisonEmpty = document.createElement("p");
+        comparisonEmpty.className = "graph-empty";
+        comparisonEmpty.textContent = "Adicione ao menos dois alvos não-CPF para comparar evidências.";
+        comparisonPanel.appendChild(comparisonEmpty);
+    }
+    section.appendChild(comparisonPanel);
+
     mapButton.addEventListener("click", function () {
         mapPanel.hidden = false;
         legend.hidden = false;
         listPanel.hidden = true;
         timelinePanel.hidden = true;
-        setGraphViewButtons(mapButton, listButton, timelineButton);
+        comparisonPanel.hidden = true;
+        filterSelect.hidden = false;
+        saveGraphButton.hidden = false;
+        setGraphViewButtons(mapButton, listButton, timelineButton, comparisonButton);
     });
     listButton.addEventListener("click", function () {
         mapPanel.hidden = true;
         legend.hidden = true;
         listPanel.hidden = false;
         timelinePanel.hidden = true;
-        setGraphViewButtons(listButton, mapButton, timelineButton);
+        comparisonPanel.hidden = true;
+        filterSelect.hidden = false;
+        saveGraphButton.hidden = true;
+        setGraphViewButtons(listButton, mapButton, timelineButton, comparisonButton);
     });
     timelineButton.addEventListener("click", function () {
         mapPanel.hidden = true;
         legend.hidden = true;
         listPanel.hidden = true;
         timelinePanel.hidden = false;
-        setGraphViewButtons(timelineButton, mapButton, listButton);
+        comparisonPanel.hidden = true;
+        filterSelect.hidden = true;
+        saveGraphButton.hidden = true;
+        setGraphViewButtons(timelineButton, mapButton, listButton, comparisonButton);
+    });
+    comparisonButton.addEventListener("click", function () {
+        if (comparisonButton.disabled) {
+            return;
+        }
+        mapPanel.hidden = true;
+        legend.hidden = true;
+        listPanel.hidden = true;
+        timelinePanel.hidden = true;
+        comparisonPanel.hidden = false;
+        filterSelect.hidden = true;
+        saveGraphButton.hidden = true;
+        setGraphViewButtons(comparisonButton, mapButton, listButton, timelineButton);
     });
     caseContainer.appendChild(section);
+}
+
+
+function renderCaseComparison(caseFile, investigations, container) {
+    const controls = document.createElement("div");
+    controls.className = "comparison-controls";
+    const leftField = createComparisonSelect("Alvo A", investigations, investigations[0].id);
+    const rightField = createComparisonSelect("Alvo B", investigations, investigations[1].id);
+    controls.appendChild(leftField.wrapper);
+    controls.appendChild(rightField.wrapper);
+
+    const output = document.createElement("div");
+    output.className = "comparison-output";
+    output.setAttribute("aria-live", "polite");
+    container.appendChild(controls);
+    container.appendChild(output);
+
+    function update() {
+        if (leftField.select.value === rightField.select.value) {
+            const alternative = investigations.find(function (item) {
+                return item.id !== leftField.select.value;
+            });
+            if (alternative) {
+                rightField.select.value = alternative.id;
+            }
+        }
+        output.innerHTML = "";
+        let comparison;
+        try {
+            comparison = window.HeisenbergCases.compareInvestigations(
+                caseFile,
+                leftField.select.value,
+                rightField.select.value
+            );
+        } catch (error) {
+            const warning = document.createElement("p");
+            warning.className = "graph-empty";
+            warning.textContent = error.message;
+            output.appendChild(warning);
+            return;
+        }
+
+        const metrics = document.createElement("dl");
+        metrics.className = "comparison-metrics";
+        [
+            [String(comparison.shared.length), "em comum"],
+            [String(comparison.left_only.length), "só em A"],
+            [String(comparison.right_only.length), "só em B"]
+        ].forEach(function (entry) {
+            const metric = document.createElement("div");
+            const value = document.createElement("dd");
+            const label = document.createElement("dt");
+            value.textContent = entry[0];
+            label.textContent = entry[1];
+            metric.appendChild(value);
+            metric.appendChild(label);
+            metrics.appendChild(metric);
+        });
+        output.appendChild(metrics);
+
+        output.appendChild(createComparisonSignalSection(
+            "Sinais em comum",
+            comparison.shared,
+            "Nenhum sinal idêntico foi observado nos dois alvos."
+        ));
+
+        if (comparison.distinct_categories.length) {
+            const distinct = document.createElement("div");
+            distinct.className = "comparison-distinct";
+            const distinctTitle = document.createElement("h4");
+            distinctTitle.textContent = "Valores diferentes na mesma categoria";
+            const distinctList = document.createElement("ul");
+            comparison.distinct_categories.forEach(function (group) {
+                const item = document.createElement("li");
+                const category = document.createElement("span");
+                category.textContent = comparisonCategoryLabel(group.category);
+                const values = document.createElement("strong");
+                values.textContent = group.left.slice(0, 3).map(function (signal) { return signal.value; }).join(", ") +
+                    " ↔ " + group.right.slice(0, 3).map(function (signal) { return signal.value; }).join(", ");
+                item.appendChild(category);
+                item.appendChild(values);
+                distinctList.appendChild(item);
+            });
+            distinct.appendChild(distinctTitle);
+            distinct.appendChild(distinctList);
+            output.appendChild(distinct);
+        }
+
+        const exclusiveGrid = document.createElement("div");
+        exclusiveGrid.className = "comparison-exclusive-grid";
+        exclusiveGrid.appendChild(createComparisonSignalSection(
+            "Somente A · " + comparison.left.target,
+            comparison.left_only,
+            "Nenhum sinal exclusivo."
+        ));
+        exclusiveGrid.appendChild(createComparisonSignalSection(
+            "Somente B · " + comparison.right.target,
+            comparison.right_only,
+            "Nenhum sinal exclusivo."
+        ));
+        output.appendChild(exclusiveGrid);
+
+        const note = document.createElement("p");
+        note.className = "comparison-note";
+        note.textContent = "Coincidências indicam correlação entre evidências públicas; não confirmam identidade por si só.";
+        output.appendChild(note);
+    }
+
+    leftField.select.addEventListener("change", update);
+    rightField.select.addEventListener("change", update);
+    update();
+}
+
+
+function createComparisonSelect(labelText, investigations, selectedId) {
+    const wrapper = document.createElement("label");
+    wrapper.className = "comparison-field";
+    const label = document.createElement("span");
+    label.textContent = labelText;
+    const select = document.createElement("select");
+    select.setAttribute("aria-label", labelText + " da comparação");
+    investigations.forEach(function (investigation) {
+        const option = document.createElement("option");
+        option.value = investigation.id;
+        option.textContent = investigation.target + " · " + caseTargetTypeLabel(investigation.target_type);
+        option.selected = investigation.id === selectedId;
+        select.appendChild(option);
+    });
+    wrapper.appendChild(label);
+    wrapper.appendChild(select);
+    return { wrapper: wrapper, select: select };
+}
+
+
+function createComparisonSignalSection(titleText, signals, emptyText) {
+    const section = document.createElement("section");
+    section.className = "comparison-signal-section";
+    const title = document.createElement("h4");
+    title.textContent = titleText;
+    section.appendChild(title);
+    if (!signals.length) {
+        const empty = document.createElement("p");
+        empty.textContent = emptyText;
+        section.appendChild(empty);
+        return section;
+    }
+    const list = document.createElement("ul");
+    signals.slice(0, 100).forEach(function (signal) {
+        const item = document.createElement("li");
+        const value = document.createElement("strong");
+        value.textContent = signal.value;
+        const meta = document.createElement("span");
+        const metaParts = [comparisonCategoryLabel(signal.category)];
+        if (signal.left_state || signal.right_state) {
+            metaParts.push(
+                "A " + comparisonStateLabel(signal.left_state) +
+                " / B " + comparisonStateLabel(signal.right_state)
+            );
+        } else if (signal.state) {
+            metaParts.push(comparisonStateLabel(signal.state));
+        }
+        if (signal.sources && signal.sources.length) {
+            metaParts.push(signal.sources.join(", "));
+        }
+        meta.textContent = metaParts.join(" · ");
+        item.appendChild(value);
+        item.appendChild(meta);
+        list.appendChild(item);
+    });
+    section.appendChild(list);
+    return section;
+}
+
+
+function comparisonCategoryLabel(category) {
+    return {
+        domain: "domínio",
+        profile: "perfil público",
+        username: "nome de usuário",
+        network: "infraestrutura",
+        organization: "organização",
+        location: "localidade",
+        evidence: "evidência"
+    }[category] || "evidência";
+}
+
+
+function comparisonStateLabel(state) {
+    return {
+        verified: "verificado",
+        corroborated: "corroborado",
+        derived: "derivado",
+        contradicted: "contraditório",
+        observed: "observado"
+    }[state] || "observado";
 }
 
 

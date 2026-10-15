@@ -187,6 +187,8 @@ O XposedOrNot recebe o email completo na URL. Use essa consulta somente para ema
 - Diferencia relações verificadas, derivadas e contraditórias sem transformar correlação em confirmação automática de identidade.
 - Permite remover investigações individualmente do caso e filtrar relações por estado de evidência.
 - Exibe o endereço da fonte pública quando ele existe e exporta o mapa filtrado em SVG.
+- A aba `Comparar` coloca dois alvos não-CPF lado a lado e separa sinais idênticos, exclusivos e categorias com valores distintos.
+- A comparação usa somente o conteúdo já salvo no caso, normaliza URLs e identificadores e não transforma coincidências em confirmação de identidade.
 
 ## Fontes e APIs
 

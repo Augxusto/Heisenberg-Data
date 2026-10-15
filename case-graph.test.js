@@ -231,3 +231,55 @@ test("infraestrutura do domínio preserva a cadeia IP, prefixo e ASN", function 
     assert.equal(graph.nodes.filter(function (node) { return node.label === "1.1.1.1"; }).length, 1);
     assert.equal(graph.nodes.find(function (node) { return node.label === "AS13335"; }).detail, "Cloudflare, Inc.");
 });
+
+test("comparação separa sinais compartilhados e exclusivos", function () {
+    let caseFile = cases.createCase("Comparação");
+    caseFile = cases.addInvestigation(caseFile, cases.snapshotInvestigation({
+        id: "job-left",
+        target_type: "email",
+        target: "ana@example.com",
+        email_analysis: { domain: "example.com", username_candidate: "ana" },
+        findings: [
+            { type: "profile_url", value: "https://github.com/ana", sources: ["GitHub"], state: "verified" },
+            { type: "ip_address", value: "192.0.2.10", sources: ["DNS"], state: "observed" }
+        ]
+    }));
+    caseFile = cases.addInvestigation(caseFile, cases.snapshotInvestigation({
+        id: "job-right",
+        target_type: "username",
+        target: "@ana",
+        findings: [
+            { type: "profile_url", value: "https://github.com/ana/", sources: ["GitHub"], state: "observed" },
+            { type: "domain", value: "outro.example", sources: ["busca pública"], state: "derived" }
+        ]
+    }));
+
+    const comparison = cases.compareInvestigations(caseFile, "job-left", "job-right");
+    const sharedProfile = comparison.shared.find(function (item) { return item.value === "https://github.com/ana"; });
+    assert.ok(sharedProfile);
+    assert.equal(sharedProfile.left_state, "verified");
+    assert.equal(sharedProfile.right_state, "observed");
+    assert.ok(comparison.left_only.some(function (item) { return item.value === "192.0.2.10"; }));
+    assert.ok(comparison.right_only.some(function (item) { return item.value === "outro.example"; }));
+    assert.ok(comparison.distinct_categories.some(function (item) { return item.category === "domain"; }));
+});
+
+test("comparação recusa o mesmo alvo e nunca expõe CPF", function () {
+    let caseFile = cases.createCase("Privacidade");
+    caseFile = cases.addInvestigation(caseFile, cases.snapshotInvestigation({
+        id: "job-cpf-compare",
+        target_type: "cpf",
+        target: "529.982.247-25",
+        cpf_report: { valid: true, masked_cpf: "***.***.***-25" }
+    }));
+    caseFile = cases.addInvestigation(caseFile, cases.snapshotInvestigation({
+        id: "job-domain-compare",
+        target_type: "domain",
+        target: "example.com",
+        findings: [{ type: "domain", value: "example.com", sources: ["DNS"] }]
+    }));
+    assert.throws(function () {
+        cases.compareInvestigations(caseFile, "job-domain-compare", "job-domain-compare");
+    }, /duas investigações diferentes/);
+    assert.equal(JSON.stringify(cases.comparisonSignals(caseFile.investigations[0])).includes("529.982.247-25"), false);
+});
