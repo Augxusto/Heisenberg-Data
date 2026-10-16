@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"net/mail"
@@ -12,11 +13,11 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/ovrride/osint-orchestrator/internal/middleware"
-	"github.com/ovrride/osint-orchestrator/internal/models"
-	"github.com/ovrride/osint-orchestrator/internal/orchestrator"
-	"github.com/ovrride/osint-orchestrator/internal/reports"
-	"github.com/ovrride/osint-orchestrator/internal/scraper"
+	"github.com/ovrride404/osint-orchestrator/internal/middleware"
+	"github.com/ovrride404/osint-orchestrator/internal/models"
+	"github.com/ovrride404/osint-orchestrator/internal/orchestrator"
+	"github.com/ovrride404/osint-orchestrator/internal/reports"
+	"github.com/ovrride404/osint-orchestrator/internal/scraper"
 )
 
 func main() {
@@ -34,6 +35,7 @@ func main() {
 	domainRDAP := orchestrator.NewDomainRDAPCollector()
 	domainNetwork := orchestrator.NewDomainNetworkCollector()
 	domainHistory := orchestrator.NewDomainHistoryCollector()
+	documentMetadata := orchestrator.NewDocumentMetadataCollector()
 	usernameRecon := orchestrator.NewUsernameCollector(scraperClient)
 	githubPeople := orchestrator.NewGitHubPersonCollector(getEnv("GITHUB_TOKEN", ""))
 	githubIntelligence := orchestrator.NewGitHubIntelligenceCollector(getEnv("GITHUB_TOKEN", ""))
@@ -55,7 +57,7 @@ func main() {
 	orchConfig.JobTimeout = time.Duration(positiveIntEnv("JOB_TIMEOUT_SECONDS", int(orchConfig.JobTimeout/time.Second))) * time.Second
 	orchConfig.MaxPivotDepth = positiveIntEnv("PIVOT_MAX_DEPTH", orchConfig.MaxPivotDepth)
 	orchConfig.MaxPivotTargets = positiveIntEnv("PIVOT_MAX_TARGETS", orchConfig.MaxPivotTargets)
-	orch := orchestrator.NewWithConfig(orchConfig, dnsDomain, domainWeb, domainRDAP, domainNetwork, domainHistory, crtSh, certspotter, usernameRecon, githubIntelligence, packageIntelligence, stackOverflow, githubPeople, searxngPeople, wikidataPeople, xposedOrNot, emailAnalysis, gravatar, githubEmail, openPGP, cpfValidation, brasilAPICNPJ)
+	orch := orchestrator.NewWithConfig(orchConfig, dnsDomain, domainWeb, domainRDAP, domainNetwork, domainHistory, documentMetadata, crtSh, certspotter, usernameRecon, githubIntelligence, packageIntelligence, stackOverflow, githubPeople, searxngPeople, wikidataPeople, xposedOrNot, emailAnalysis, gravatar, githubEmail, openPGP, cpfValidation, brasilAPICNPJ)
 	apiKey := getEnv("API_KEY", "")
 	if err := validateProductionConfig(apiKey); err != nil {
 		log.Fatal(err)
@@ -100,7 +102,17 @@ func newMux(orch *orchestrator.Orchestrator, rateLimit *middleware.RateLimiter) 
 	mux.HandleFunc("GET /investigate/{id}/report", handleReport(orch))
 	mux.HandleFunc("GET /investigate/{id}/export/json", handleJSONExport(orch))
 	mux.HandleFunc("GET /investigate/{id}/export/pdf", handlePDFExport(orch))
+	mux.HandleFunc("GET /investigate/{id}/export/csv", handleStructuredExport(orch, "text/csv; charset=utf-8", "csv", reports.RenderCSV))
+	mux.HandleFunc("GET /investigate/{id}/export/relations", handleStructuredExport(orch, "text/csv; charset=utf-8", "relations.csv", reports.RenderRelationsCSV))
+	mux.HandleFunc("GET /investigate/{id}/export/markdown", handleStructuredExport(orch, "text/markdown; charset=utf-8", "md", reports.RenderMarkdown))
+	mux.HandleFunc("GET /investigate/{id}/export/stix", handleStructuredExport(orch, "application/stix+json; charset=utf-8", "stix.json", reports.RenderSTIX))
+	mux.HandleFunc("GET /investigate/{id}/export/zip", handleStructuredExport(orch, "application/zip", "zip", reports.RenderArchive))
 	mux.HandleFunc("DELETE /investigate/{id}", handleDeleteInvestigation(orch))
+	mux.HandleFunc("GET /sources/status", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		json.NewEncoder(w).Encode(orch.SourceHealth())
+	})
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte(`{"status":"ok"}`))
@@ -173,6 +185,7 @@ func withCORS(next http.Handler) http.Handler {
 		}
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-API-Key")
+		w.Header().Set("Access-Control-Expose-Headers", "Content-Disposition")
 
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
@@ -240,6 +253,13 @@ func handleStatus(orch *orchestrator.Orchestrator) http.HandlerFunc {
 			"domain_rdap":    job.DomainRDAP,
 			"domain_network": job.DomainNetwork,
 			"domain_history": job.DomainHistory,
+			"documents":      job.Documents,
+			"raw":            job.Raw,
+			"github":         job.GitHub,
+			"packages":       job.Packages,
+			"stack_overflow": job.StackOverflow,
+			"timeline":       job.Timeline,
+			"coverage":       job.Coverage,
 			"updated_at":     job.UpdatedAt,
 		})
 	}
@@ -429,6 +449,40 @@ func handlePDFExport(orch *orchestrator.Orchestrator) http.HandlerFunc {
 		}
 		filename := fmt.Sprintf("heisenberg-%s-%s.pdf", job.ID, view)
 		w.Header().Set("Content-Type", "application/pdf")
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
+		w.Header().Set("Cache-Control", "no-store")
+		w.Write(buffer.Bytes())
+	}
+}
+
+func handleStructuredExport(orch *orchestrator.Orchestrator, contentType, extension string, render func(reports.Document, io.Writer) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		job, ok := orch.GetJob(r.PathValue("id"))
+		if !ok {
+			http.Error(w, `{"error":"job não encontrado"}`, http.StatusNotFound)
+			return
+		}
+		if job.Status == models.StatusPending || job.Status == models.StatusRunning {
+			http.Error(w, `{"error":"a investigação ainda não foi finalizada"}`, http.StatusConflict)
+			return
+		}
+		view := reports.ViewTechnical
+		if requested := strings.TrimSpace(r.URL.Query().Get("view")); requested != "" {
+			parsed, err := reports.ParseView(requested)
+			if err != nil {
+				http.Error(w, `{"error":`+strconvQuote(err.Error())+`}`, http.StatusBadRequest)
+				return
+			}
+			view = parsed
+		}
+		var buffer bytes.Buffer
+		if err := render(reports.Build(job, view, time.Now()), &buffer); err != nil {
+			log.Printf("erro ao exportar %s para %s: %v", job.ID, extension, err)
+			http.Error(w, `{"error":"não foi possível gerar a exportação"}`, http.StatusInternalServerError)
+			return
+		}
+		filename := fmt.Sprintf("heisenberg-%s-%s.%s", job.ID, view, extension)
+		w.Header().Set("Content-Type", contentType)
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
 		w.Header().Set("Cache-Control", "no-store")
 		w.Write(buffer.Bytes())

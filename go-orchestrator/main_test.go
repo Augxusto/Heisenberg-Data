@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ovrride/osint-orchestrator/internal/middleware"
-	"github.com/ovrride/osint-orchestrator/internal/models"
-	"github.com/ovrride/osint-orchestrator/internal/orchestrator"
-	"github.com/ovrride/osint-orchestrator/internal/reports"
+	"github.com/ovrride404/osint-orchestrator/internal/middleware"
+	"github.com/ovrride404/osint-orchestrator/internal/models"
+	"github.com/ovrride404/osint-orchestrator/internal/orchestrator"
+	"github.com/ovrride404/osint-orchestrator/internal/reports"
 )
 
 func TestPollingDoesNotConsumeInvestigationRateLimit(t *testing.T) {
@@ -45,6 +45,27 @@ func TestPollingDoesNotConsumeInvestigationRateLimit(t *testing.T) {
 	}
 	if status := start(); status != http.StatusTooManyRequests {
 		t.Fatalf("terceira investigação retornou %d; esperado 429", status)
+	}
+}
+
+func TestSourceStatusEndpointReturnsRegisteredSources(t *testing.T) {
+	orch := orchestrator.New(orchestrator.NewCPFValidationCollector())
+	handler := newMux(orch, middleware.NewRateLimiter(2, time.Minute))
+	request := httptest.NewRequest(http.MethodGet, "/sources/status", nil)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("status das fontes retornou %d: %s", response.Code, response.Body.String())
+	}
+	var summary models.SourceHealthSummary
+	if err := json.NewDecoder(response.Body).Decode(&summary); err != nil {
+		t.Fatal(err)
+	}
+	if summary.Total != 1 || len(summary.Sources) != 1 {
+		t.Fatalf("resumo inesperado: %+v", summary)
+	}
+	if summary.Sources[0].ID != "cpf_local_validation" || summary.Sources[0].State != models.SourceUnchecked {
+		t.Fatalf("fonte inesperada: %+v", summary.Sources[0])
 	}
 }
 
@@ -198,6 +219,9 @@ func TestCORSAllowsConfiguredLocalOriginsOnly(t *testing.T) {
 		handler.ServeHTTP(response, req)
 		if got := response.Header().Get("Access-Control-Allow-Origin"); got != origin {
 			t.Fatalf("origem %q deveria ser permitida; recebido %q", origin, got)
+		}
+		if got := response.Header().Get("Access-Control-Expose-Headers"); got != "Content-Disposition" {
+			t.Fatalf("nome do arquivo exportado não foi exposto ao frontend: %q", got)
 		}
 	}
 

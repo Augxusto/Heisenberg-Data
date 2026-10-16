@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ovrride/osint-orchestrator/internal/models"
-	"github.com/ovrride/osint-orchestrator/internal/scraper"
+	"github.com/ovrride404/osint-orchestrator/internal/models"
+	"github.com/ovrride404/osint-orchestrator/internal/scraper"
 )
 
 // UsernameCollector verifica se um username existe em várias plataformas
@@ -49,6 +49,18 @@ func (u *UsernameCollector) Supports(targetType models.TargetType) bool {
 	return targetType == models.TargetUsername || targetType == models.TargetIdentifier
 }
 
+func (u *UsernameCollector) HealthSources() []sourceDefinition {
+	sources := make([]sourceDefinition, 0, len(usernamePlatforms))
+	for _, platform := range usernamePlatforms {
+		sources = append(sources, sourceDefinition{
+			ID: usernameSourceID(platform.name), Label: platform.name,
+			Group:       platform.category,
+			TargetTypes: []models.TargetType{models.TargetUsername, models.TargetIdentifier},
+		})
+	}
+	return sources
+}
+
 type platformCheck struct {
 	name        string
 	category    string
@@ -63,6 +75,7 @@ var (
 	titlePattern   = regexp.MustCompile(`(?is)<title\b[^>]*>(.*?)</title>`)
 	headingPattern = regexp.MustCompile(`(?is)<h1\b[^>]*>(.*?)</h1>`)
 	metaPattern    = regexp.MustCompile(`(?is)<meta\b[^>]*>`)
+	linkPattern    = regexp.MustCompile(`(?is)<link\b[^>]*>`)
 	tagPattern     = regexp.MustCompile(`(?is)<[^>]+>`)
 )
 
@@ -285,6 +298,11 @@ func classifyUsernameResponse(status int, body string, notFoundMarkers []string,
 	if status == http.StatusUnauthorized || status == http.StatusForbidden || status == http.StatusTooManyRequests {
 		return "blocked"
 	}
+	// O LinkedIn usa 999 como resposta anti-automação. Não é um status HTTP
+	// padrão nem significa que o perfil não existe.
+	if status == 999 {
+		return "blocked"
+	}
 	if status < 200 || status >= 400 {
 		return "error"
 	}
@@ -357,9 +375,19 @@ func identitySnippets(body string) []string {
 	for _, tag := range metaPattern.FindAllString(body, 32) {
 		lowerTag := strings.ToLower(tag)
 		if strings.Contains(lowerTag, "og:title") ||
+			strings.Contains(lowerTag, "og:url") ||
 			strings.Contains(lowerTag, "twitter:title") ||
 			strings.Contains(lowerTag, "profile:username") ||
 			strings.Contains(lowerTag, "twitter:creator") {
+			snippets = append(snippets, tag)
+		}
+	}
+	// O LinkedIn mostra o nome real no título/H1, mas mantém o slug do perfil
+	// na URL canônica. Esse é um sinal de identidade mais útil que procurar o
+	// username no HTML inteiro, onde scripts podem apenas repetir a URL pedida.
+	for _, tag := range linkPattern.FindAllString(body, 32) {
+		lowerTag := strings.ToLower(tag)
+		if strings.Contains(lowerTag, "rel") && strings.Contains(lowerTag, "canonical") {
 			snippets = append(snippets, tag)
 		}
 	}

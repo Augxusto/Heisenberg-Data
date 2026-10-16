@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/ovrride/osint-orchestrator/internal/models"
+	"github.com/ovrride404/osint-orchestrator/internal/models"
 )
 
 // CertspotterCollector consulta a API pública do SSLMate Certspotter --

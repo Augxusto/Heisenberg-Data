@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ovrride/osint-orchestrator/internal/models"
+	"github.com/ovrride404/osint-orchestrator/internal/models"
 )
 
 func TestExtractUsername(t *testing.T) {
@@ -67,6 +67,7 @@ func TestClassifyUsernameResponse(t *testing.T) {
 		{"gone", 410, "", "not_found"},
 		{"forbidden", 403, "", "blocked"},
 		{"limited", 429, "", "blocked"},
+		{"linkedin anti-bot", 999, "", "blocked"},
 		{"server error", 503, "", "error"},
 	}
 
@@ -99,6 +100,8 @@ func TestClassifyUsernameResponseRejectsSoft404(t *testing.T) {
 		{"redirect home", "<title>Example</title>", "https://example.com/", "not_found"},
 		{"redirect login", "<title>Sign in</title>", "https://example.com/login", "blocked"},
 		{"confirmed", "<meta property=\"og:title\" content=\"Missing User (@missing-user)\">", "https://example.com/missing-user", "found"},
+		{"canonical profile URL", "<title>Nome Real | LinkedIn</title><link rel=\"canonical\" href=\"https://www.linkedin.com/in/missing-user\">", "https://example.com/missing-user", "found"},
+		{"Open Graph profile URL", "<title>Nome Real | LinkedIn</title><meta property=\"og:url\" content=\"https://www.linkedin.com/in/missing-user\">", "https://example.com/missing-user", "found"},
 	}
 
 	for _, test := range tests {

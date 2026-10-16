@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ovrride/osint-orchestrator/internal/models"
-	"github.com/ovrride/osint-orchestrator/internal/scraper"
+	"github.com/ovrride404/osint-orchestrator/internal/models"
+	"github.com/ovrride404/osint-orchestrator/internal/scraper"
 )
 
 // HTTPCollector busca dados de uma fonte via microserviço Python.

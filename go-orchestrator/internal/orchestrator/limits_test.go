@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ovrride/osint-orchestrator/internal/models"
+	"github.com/ovrride404/osint-orchestrator/internal/models"
 )
 
 type blockingCollector struct {

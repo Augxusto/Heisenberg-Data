@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ovrride/osint-orchestrator/internal/models"
+	"github.com/ovrride404/osint-orchestrator/internal/models"
 )
 
 type View string
@@ -38,6 +38,7 @@ type Document struct {
 	Summary       Summary                            `json:"summary"`
 	Findings      []Finding                          `json:"findings,omitempty"`
 	Evidence      []models.Evidence                  `json:"evidence,omitempty"`
+	Coverage      []models.SourceCoverage            `json:"coverage,omitempty"`
 	Candidates    []models.PersonCandidate           `json:"candidates,omitempty"`
 	Modules       []Module                           `json:"modules,omitempty"`
 	Timeline      []TimelineEvent                    `json:"timeline"`
@@ -54,6 +55,7 @@ type Document struct {
 	DomainRDAP    *models.DomainRegistrationReport   `json:"domain_rdap,omitempty"`
 	DomainNetwork *models.DomainInfrastructureReport `json:"domain_network,omitempty"`
 	DomainHistory *models.DomainHistoryReport        `json:"domain_history,omitempty"`
+	Documents     *models.DocumentMetadataReport     `json:"documents,omitempty"`
 	GitHub        *models.GitHubIntelligenceReport   `json:"github,omitempty"`
 	Packages      *models.PackageIntelligenceReport  `json:"packages,omitempty"`
 	StackOverflow *models.StackOverflowReport        `json:"stack_overflow,omitempty"`
@@ -88,14 +90,16 @@ type Finding struct {
 	ConfidenceWarning string                      `json:"confidence_warning,omitempty"`
 	Correlations      []models.FindingCorrelation `json:"correlations,omitempty"`
 	ObservedAt        time.Time                   `json:"observed_at"`
+	Passports         []models.EvidencePassport   `json:"passports,omitempty"`
 }
 
 type Module struct {
-	Source    string    `json:"source"`
-	URL       string    `json:"url,omitempty"`
-	FetchedAt time.Time `json:"fetched_at"`
-	Status    string    `json:"status"`
-	Error     string    `json:"error,omitempty"`
+	Source     string    `json:"source"`
+	URL        string    `json:"url,omitempty"`
+	FetchedAt  time.Time `json:"fetched_at"`
+	DurationMS int64     `json:"duration_ms,omitempty"`
+	Status     string    `json:"status"`
+	Error      string    `json:"error,omitempty"`
 }
 
 type TimelineEvent struct {
@@ -139,11 +143,13 @@ func Build(job *models.Job, view View, generatedAt time.Time) Document {
 		DomainRDAP:    cloneDomainRegistrationReport(job.DomainRDAP),
 		DomainNetwork: cloneDomainInfrastructureReport(job.DomainNetwork),
 		DomainHistory: cloneDomainHistoryReport(job.DomainHistory),
+		Documents:     cloneDocumentMetadataReport(job.Documents),
 		GitHub:        cloneGitHubReport(job.GitHub),
 		Packages:      clonePackageReport(job.Packages),
 		StackOverflow: cloneStackOverflowReport(job.StackOverflow),
 		Warnings:      reportWarnings(job),
 		Pivots:        job.Pivots,
+		Coverage:      append([]models.SourceCoverage(nil), job.Coverage...),
 	}
 
 	document.Findings = reportFindings(job.Findings)
@@ -179,6 +185,7 @@ func reportFindings(findings []models.Finding) []Finding {
 			Confidence: finding.Confidence, ConfidenceLabel: label,
 			State: finding.State, ConfidenceWarning: warning,
 			Correlations: cloneCorrelations(finding.Correlations), ObservedAt: finding.FetchedAt,
+			Passports: append([]models.EvidencePassport(nil), finding.Passports...),
 		})
 	}
 	return reported
@@ -226,7 +233,7 @@ func reportModules(results []models.ModuleResult) []Module {
 		}
 		modules = append(modules, Module{
 			Source: result.Source, URL: safeSourceURL(result.URL), FetchedAt: result.FetchedAt,
-			Status: status, Error: result.Error,
+			DurationMS: result.DurationMS, Status: status, Error: result.Error,
 		})
 	}
 	return modules
@@ -309,6 +316,11 @@ func reportSources(job *models.Job) []Source {
 			add("link público · "+profile.DisplayName, profile.WebsiteURL)
 		}
 	}
+	if job.Documents != nil {
+		for _, document := range job.Documents.Documents {
+			add("documento público · "+document.Filename, document.URL)
+		}
+	}
 	sort.SliceStable(sources, func(i, j int) bool {
 		if sources[i].Name == sources[j].Name {
 			return sources[i].URL < sources[j].URL
@@ -351,6 +363,9 @@ func reportWarnings(job *models.Job) []string {
 	}
 	if job.StackOverflow != nil && len(job.StackOverflow.Profiles) > 0 {
 		warnings = append(warnings, "Contas do Stack Overflow localizadas por nome de exibição ou link público são candidatas e não confirmam identidade civil.")
+	}
+	if job.Documents != nil && len(job.Documents.Documents) > 0 {
+		warnings = append(warnings, "Metadados de documentos descrevem arquivos públicos na data da coleta; autor e datas são campos declarados e podem estar ausentes ou incorretos.")
 	}
 	if job.Pivots.SkippedBudget > 0 {
 		warnings = append(warnings, fmt.Sprintf("%d pivô(s) foram ignorados porque o orçamento da investigação foi atingido.", job.Pivots.SkippedBudget))
@@ -486,6 +501,21 @@ func cloneDomainHistoryReport(value *models.DomainHistoryReport) *models.DomainH
 	for source, count := range value.SourceCounts {
 		copy.SourceCounts[source] = count
 	}
+	return &copy
+}
+
+func cloneDocumentMetadataReport(value *models.DocumentMetadataReport) *models.DocumentMetadataReport {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	copy.Documents = append([]models.PublicDocument(nil), value.Documents...)
+	for index := range copy.Documents {
+		copy.Documents[index].Emails = append([]string(nil), value.Documents[index].Emails...)
+		copy.Documents[index].Domains = append([]string(nil), value.Documents[index].Domains...)
+		copy.Documents[index].Links = append([]string(nil), value.Documents[index].Links...)
+	}
+	copy.ObservedErrors = append([]string(nil), value.ObservedErrors...)
 	return &copy
 }
 

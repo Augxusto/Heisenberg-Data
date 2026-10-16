@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ovrride/osint-orchestrator/internal/models"
+	"github.com/ovrride404/osint-orchestrator/internal/models"
 	"github.com/phpdave11/gofpdf"
 )
 
@@ -83,6 +83,7 @@ func (r *pdfRenderer) renderTechnical() {
 		r.notice(warning)
 	}
 	r.specializedAnalysis()
+	r.traceability()
 	r.findings()
 	if r.document.View == ViewTechnical {
 		r.pivots()
@@ -92,6 +93,59 @@ func (r *pdfRenderer) renderTechnical() {
 	}
 	r.timeline()
 	r.sources()
+}
+
+func (r *pdfRenderer) traceability() {
+	if len(r.document.Coverage) == 0 && len(r.document.Findings) == 0 && len(r.document.Evidence) == 0 {
+		return
+	}
+	r.section("Rastreabilidade e cobertura")
+	confirmed, noResult, unavailable, unconfirmed := 0, 0, 0, 0
+	for _, source := range r.document.Coverage {
+		switch source.State {
+		case models.SourceConfirmed:
+			confirmed++
+		case models.SourceNoResult:
+			noResult++
+		case models.SourceUnavailable:
+			unavailable++
+		default:
+			unconfirmed++
+		}
+	}
+	r.keyValue("Fontes consultadas", fmt.Sprintf("%d", len(r.document.Coverage)))
+	r.keyValue("Cobertura", fmt.Sprintf("%d com resultado · %d sem resultado · %d indisponíveis · %d inconclusivas", confirmed, noResult, unavailable, unconfirmed))
+	for _, source := range r.document.Coverage {
+		detail := string(source.State)
+		if source.DurationMS > 0 {
+			detail += fmt.Sprintf(" · %d ms", source.DurationMS)
+		}
+		if source.ResultCount > 0 {
+			detail += fmt.Sprintf(" · %d resultado(s)", source.ResultCount)
+		}
+		r.keyValue(firstNonEmpty(source.Label, source.ID), detail)
+	}
+
+	passports := make([]models.EvidencePassport, 0)
+	for _, finding := range r.document.Findings {
+		passports = append(passports, finding.Passports...)
+	}
+	for _, evidence := range r.document.Evidence {
+		if evidence.Passport != nil {
+			passports = append(passports, *evidence.Passport)
+		}
+	}
+	if len(passports) == 0 {
+		return
+	}
+	r.keyValue("Passaportes emitidos", fmt.Sprintf("%d", len(passports)))
+	for _, passport := range passports {
+		r.keep(23)
+		r.keyValue(passport.ID, passport.EntityType+" · "+passport.EntityValue)
+		r.keyValue("Origem", passport.Source)
+		r.keyValue("SHA-256", passport.ContentSHA256)
+		r.keyValue("Observado / revisar após", formatTime(passport.ObservedAt)+" · "+formatTime(passport.FreshUntil))
+	}
 }
 
 func (r *pdfRenderer) renderVisual() {
@@ -196,6 +250,15 @@ func (r *pdfRenderer) visualSpecializedAnalysis() {
 		}
 		if history := r.document.DomainHistory; history != nil && len(history.URLs) > 0 {
 			r.keyValue("Histórico público", fmt.Sprintf("%d URLs · %s a %s", len(history.URLs), formatTime(history.FirstSeen), formatTime(history.LastSeen)))
+		}
+		if documents := r.document.Documents; documents != nil && len(documents.Documents) > 0 {
+			r.keyValue("Documentos públicos", fmt.Sprintf("%d arquivo(s) analisado(s)", len(documents.Documents)))
+			for index, document := range documents.Documents {
+				if index >= 4 {
+					break
+				}
+				r.bullet(firstNonEmpty(document.Title, document.Filename) + " · " + strings.ToUpper(document.Format))
+			}
 		}
 	}
 	if cpf := r.document.CPFReport; cpf != nil {
@@ -494,6 +557,27 @@ func (r *pdfRenderer) specializedAnalysis() {
 				r.inlineWarning("Falhas parciais: " + strings.Join(history.ObservedErrors, " | "))
 			}
 			r.inlineWarning("Uma observação no índice de arquivo não confirma que a URL ainda esteja ativa.")
+		}
+		if documents := r.document.Documents; documents != nil {
+			r.section("Metadados de documentos públicos")
+			r.keyValue("Candidatos observados", fmt.Sprintf("%d", documents.CandidateCount))
+			r.keyValue("Arquivos analisados", fmt.Sprintf("%d", len(documents.Documents)))
+			for _, document := range documents.Documents {
+				r.keep(34)
+				r.keyValue("Arquivo", firstNonEmpty(document.Title, document.Filename))
+				r.keyValue("URL", document.URL)
+				r.keyValue("Formato / tamanho", strings.ToUpper(document.Format)+" · "+fmt.Sprintf("%d bytes", document.Size))
+				r.keyValue("Autor declarado", document.Author)
+				r.keyValue("Criador / produtor", strings.Trim(strings.Join([]string{document.Creator, document.Producer}, " · "), " ·"))
+				r.keyValue("Criado / modificado", strings.Trim(strings.Join([]string{document.CreatedAt, document.ModifiedAt}, " · "), " ·"))
+				r.keyValue("Emails públicos", strings.Join(document.Emails, ", "))
+				r.keyValue("Domínios citados", strings.Join(document.Domains, ", "))
+				r.keyValue("SHA-256", document.SHA256)
+			}
+			if len(documents.ObservedErrors) > 0 {
+				r.inlineWarning("Falhas parciais: " + strings.Join(documents.ObservedErrors, " | "))
+			}
+			r.inlineWarning("Campos de autoria e datas são declarados pelo arquivo e não comprovam autoria real.")
 		}
 	}
 	if cpf := r.document.CPFReport; cpf != nil {

@@ -1,4 +1,4 @@
-module github.com/ovrride/osint-orchestrator
+module github.com/ovrride404/osint-orchestrator
 
 go 1.22
 

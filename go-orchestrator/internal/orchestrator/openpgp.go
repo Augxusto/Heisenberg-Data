@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ovrride/osint-orchestrator/internal/models"
+	"github.com/ovrride404/osint-orchestrator/internal/models"
 )
 
 const defaultOpenPGPBaseURL = "https://keys.openpgp.org"

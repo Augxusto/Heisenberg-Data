@@ -15,7 +15,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/ovrride/osint-orchestrator/internal/models"
+	"github.com/ovrride404/osint-orchestrator/internal/models"
 )
 
 const maxPersonResponseBytes = 2 << 20

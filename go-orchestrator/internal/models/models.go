@@ -65,11 +65,49 @@ type InvestigateRequest struct {
 
 // ModuleResult é o resultado bruto de um único coletor (web search, scraper, API).
 type ModuleResult struct {
-	Source    string    `json:"source"` // ex: "http:linkedin", "github_people", "crtsh"
-	URL       string    `json:"url,omitempty"`
-	Data      any       `json:"data"`
-	FetchedAt time.Time `json:"fetched_at"`
-	Error     string    `json:"error,omitempty"`
+	Source     string    `json:"source"` // ex: "http:linkedin", "github_people", "crtsh"
+	URL        string    `json:"url,omitempty"`
+	Data       any       `json:"data"`
+	FetchedAt  time.Time `json:"fetched_at"`
+	DurationMS int64     `json:"duration_ms,omitempty"`
+	Error      string    `json:"error,omitempty"`
+}
+
+// SourceState separa a disponibilidade da fonte do resultado investigativo.
+// "no_result" significa que a fonte respondeu, mas não confirmou o alvo.
+type SourceState string
+
+const (
+	SourceUnchecked   SourceState = "unchecked"
+	SourceUnavailable SourceState = "unavailable"
+	SourceNoResult    SourceState = "no_result"
+	SourceUnconfirmed SourceState = "unconfirmed"
+	SourceConfirmed   SourceState = "confirmed"
+)
+
+// SourceHealth registra somente telemetria operacional agregada. O alvo
+// consultado e o conteúdo retornado nunca entram neste diagnóstico.
+type SourceHealth struct {
+	ID                  string       `json:"id"`
+	Label               string       `json:"label"`
+	Group               string       `json:"group"`
+	TargetTypes         []TargetType `json:"target_types"`
+	State               SourceState  `json:"state"`
+	LastCheckedAt       string       `json:"last_checked_at,omitempty"`
+	LatencyMS           int64        `json:"latency_ms,omitempty"`
+	Checks              int          `json:"checks"`
+	Failures            int          `json:"failures"`
+	ConsecutiveFailures int          `json:"consecutive_failures"`
+	Message             string       `json:"message,omitempty"`
+}
+
+type SourceHealthSummary struct {
+	GeneratedAt time.Time      `json:"generated_at"`
+	Total       int            `json:"total"`
+	Checked     int            `json:"checked"`
+	Online      int            `json:"online"`
+	Unavailable int            `json:"unavailable"`
+	Sources     []SourceHealth `json:"sources"`
 }
 
 type DomainDNSReport struct {
@@ -199,6 +237,37 @@ type DomainHistoryReport struct {
 	CheckedAt       time.Time             `json:"checked_at"`
 }
 
+// PublicDocument contém somente metadados e indicadores extraídos de um
+// arquivo já publicado pelo domínio. O conteúdo integral nunca é persistido.
+type PublicDocument struct {
+	URL        string   `json:"url"`
+	Filename   string   `json:"filename,omitempty"`
+	Format     string   `json:"format"`
+	MIMEType   string   `json:"mime_type,omitempty"`
+	Size       int64    `json:"size"`
+	SHA256     string   `json:"sha256"`
+	Title      string   `json:"title,omitempty"`
+	Author     string   `json:"author,omitempty"`
+	Subject    string   `json:"subject,omitempty"`
+	Creator    string   `json:"creator,omitempty"`
+	Producer   string   `json:"producer,omitempty"`
+	CreatedAt  string   `json:"created_at,omitempty"`
+	ModifiedAt string   `json:"modified_at,omitempty"`
+	Emails     []string `json:"emails,omitempty"`
+	Domains    []string `json:"domains,omitempty"`
+	Links      []string `json:"links,omitempty"`
+	Source     string   `json:"source"`
+}
+
+type DocumentMetadataReport struct {
+	Domain         string           `json:"domain"`
+	Documents      []PublicDocument `json:"documents,omitempty"`
+	CandidateCount int              `json:"candidate_count"`
+	SkippedCount   int              `json:"skipped_count"`
+	ObservedErrors []string         `json:"observed_errors,omitempty"`
+	CheckedAt      time.Time        `json:"checked_at"`
+}
+
 // Finding é um dado já normalizado e deduplicado, pronto pra entrar na correlação.
 type Finding struct {
 	Type         string               `json:"type"` // ex: "email", "username", "breach", "profile_url"
@@ -207,7 +276,37 @@ type Finding struct {
 	Confidence   float64              `json:"confidence"` // score simples por enquanto, refina depois
 	State        EvidenceState        `json:"state"`
 	Correlations []FindingCorrelation `json:"correlations,omitempty"`
+	Passports    []EvidencePassport   `json:"passports,omitempty"`
 	FetchedAt    time.Time            `json:"fetched_at"`
+}
+
+// EvidencePassport permite verificar de onde veio um fato normalizado sem
+// preservar a resposta bruta da fonte. O hash representa o fato sanitizado.
+type EvidencePassport struct {
+	ID               string        `json:"id"`
+	Source           string        `json:"source"`
+	SourceURL        string        `json:"source_url,omitempty"`
+	EntityType       string        `json:"entity_type"`
+	EntityValue      string        `json:"entity_value"`
+	State            EvidenceState `json:"state"`
+	ObservedAt       time.Time     `json:"observed_at"`
+	FreshUntil       time.Time     `json:"fresh_until"`
+	ContentSHA256    string        `json:"content_sha256"`
+	CollectorVersion string        `json:"collector_version"`
+	RuleVersion      string        `json:"rule_version"`
+}
+
+// SourceCoverage é a matriz daquela investigação, diferente do diagnóstico
+// global: informa inclusive fontes que responderam sem encontrar o alvo.
+type SourceCoverage struct {
+	ID          string      `json:"id"`
+	Label       string      `json:"label"`
+	Group       string      `json:"group"`
+	State       SourceState `json:"state"`
+	CheckedAt   time.Time   `json:"checked_at"`
+	DurationMS  int64       `json:"duration_ms,omitempty"`
+	ResultCount int         `json:"result_count"`
+	Message     string      `json:"message,omitempty"`
 }
 
 type FindingCorrelation struct {
@@ -230,6 +329,7 @@ type Evidence struct {
 	Reliability float64           `json:"reliability"`
 	State       EvidenceState     `json:"state"`
 	ObservedAt  time.Time         `json:"observed_at"`
+	Passport    *EvidencePassport `json:"passport,omitempty"`
 }
 
 type PersonCandidate struct {
@@ -570,10 +670,12 @@ type Job struct {
 	DomainRDAP    *DomainRegistrationReport   `json:"domain_rdap,omitempty"`
 	DomainNetwork *DomainInfrastructureReport `json:"domain_network,omitempty"`
 	DomainHistory *DomainHistoryReport        `json:"domain_history,omitempty"`
+	Documents     *DocumentMetadataReport     `json:"documents,omitempty"`
 	GitHub        *GitHubIntelligenceReport   `json:"github,omitempty"`
 	Packages      *PackageIntelligenceReport  `json:"packages,omitempty"`
 	StackOverflow *StackOverflowReport        `json:"stack_overflow,omitempty"`
 	Timeline      []TimelineEvent             `json:"timeline,omitempty"`
+	Coverage      []SourceCoverage            `json:"coverage,omitempty"`
 	Progress      JobProgress                 `json:"progress"`
 	Pivots        PivotProgress               `json:"pivots"`
 	Error         string                      `json:"error,omitempty"`

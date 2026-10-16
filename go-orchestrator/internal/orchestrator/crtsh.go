@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ovrride/osint-orchestrator/internal/models"
+	"github.com/ovrride404/osint-orchestrator/internal/models"
 )
 
 // CrtShCollector consulta o crt.sh (certificate transparency logs) pra

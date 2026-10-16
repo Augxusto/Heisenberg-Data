@@ -14,8 +14,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/ovrride/osint-orchestrator/internal/models"
-	"github.com/ovrride/osint-orchestrator/internal/scraper"
+	"github.com/ovrride404/osint-orchestrator/internal/models"
+	"github.com/ovrride404/osint-orchestrator/internal/scraper"
 )
 
 // Collector é a interface que qualquer fonte de dados implementa (scraper,
@@ -34,7 +34,9 @@ type progressiveUsernameCollector interface {
 
 type Orchestrator struct {
 	mu              sync.RWMutex
+	healthMu        sync.RWMutex
 	jobs            map[string]*models.Job
+	sourceHealth    map[string]models.SourceHealth
 	collectors      []Collector
 	jobSlots        chan struct{}
 	jobTTL          time.Duration
@@ -84,8 +86,9 @@ func NewWithConfig(config Config, collectors ...Collector) *Orchestrator {
 	if config.MaxPivotTargets <= 0 {
 		config.MaxPivotTargets = defaults.MaxPivotTargets
 	}
-	return &Orchestrator{
+	orchestrator := &Orchestrator{
 		jobs:            make(map[string]*models.Job),
+		sourceHealth:    make(map[string]models.SourceHealth),
 		collectors:      collectors,
 		jobSlots:        make(chan struct{}, config.MaxConcurrentJobs),
 		jobTTL:          config.JobTTL,
@@ -95,6 +98,8 @@ func NewWithConfig(config Config, collectors ...Collector) *Orchestrator {
 		cancels:         make(map[string]context.CancelFunc),
 		activeTargets:   make(map[string]models.Target),
 	}
+	orchestrator.initializeSourceHealth()
+	return orchestrator
 }
 
 // StartJob cria o job, devolve o ID na hora, e roda os coletores em
@@ -137,9 +142,10 @@ func (o *Orchestrator) GetJob(id string) (*models.Job, bool) {
 	snapshot := *job
 	snapshot.Raw = append([]models.ModuleResult(nil), job.Raw...)
 	snapshot.Findings = cloneFindings(job.Findings)
-	snapshot.Evidence = append([]models.Evidence(nil), job.Evidence...)
+	snapshot.Evidence = cloneEvidence(job.Evidence)
 	snapshot.Candidates = append([]models.PersonCandidate(nil), job.Candidates...)
 	snapshot.Timeline = append([]models.TimelineEvent(nil), job.Timeline...)
+	snapshot.Coverage = append([]models.SourceCoverage(nil), job.Coverage...)
 	if job.BreachReport != nil {
 		reportCopy := *job.BreachReport
 		reportCopy.Breaches = append([]models.EmailBreach(nil), job.BreachReport.Breaches...)
@@ -181,6 +187,10 @@ func (o *Orchestrator) GetJob(id string) (*models.Job, bool) {
 		reportCopy := cloneDomainHistoryReport(*job.DomainHistory)
 		snapshot.DomainHistory = &reportCopy
 	}
+	if job.Documents != nil {
+		reportCopy := cloneDocumentMetadataReport(*job.Documents)
+		snapshot.Documents = &reportCopy
+	}
 	if job.GitHub != nil {
 		reportCopy := cloneGitHubReport(*job.GitHub)
 		snapshot.GitHub = &reportCopy
@@ -201,10 +211,23 @@ func cloneFindings(input []models.Finding) []models.Finding {
 	for index, finding := range input {
 		output[index] = finding
 		output[index].Sources = append([]string(nil), finding.Sources...)
+		output[index].Passports = append([]models.EvidencePassport(nil), finding.Passports...)
 		output[index].Correlations = make([]models.FindingCorrelation, len(finding.Correlations))
 		for correlationIndex, correlation := range finding.Correlations {
 			output[index].Correlations[correlationIndex] = correlation
 			output[index].Correlations[correlationIndex].RelatedValues = append([]string(nil), correlation.RelatedValues...)
+		}
+	}
+	return output
+}
+
+func cloneEvidence(input []models.Evidence) []models.Evidence {
+	output := make([]models.Evidence, len(input))
+	for index, evidence := range input {
+		output[index] = evidence
+		if evidence.Passport != nil {
+			passport := *evidence.Passport
+			output[index].Passport = &passport
 		}
 	}
 	return output
@@ -257,11 +280,14 @@ func (o *Orchestrator) runJob(jobID string) {
 	findings := normalize(results)
 	findings = deduplicate(findings)
 	findings = correlate(findings)
+	findings = attachFindingPassports(findings, results)
 
 	o.mu.Lock()
 	if storedJob, exists := o.jobs[jobID]; exists {
 		storedJob.Raw = results
 		storedJob.Findings = findings
+		storedJob.Evidence = attachEvidencePassports(storedJob.Evidence)
+		storedJob.Coverage = buildSourceCoverage(results)
 		storedJob.BreachReport = extractBreachReport(results)
 		storedJob.EmailAnalysis = extractEmailAnalysis(results)
 		storedJob.CPFReport = extractCPFReport(results)
@@ -271,6 +297,7 @@ func (o *Orchestrator) runJob(jobID string) {
 		storedJob.DomainRDAP = extractDomainRegistrationReport(results)
 		storedJob.DomainNetwork = extractDomainInfrastructureReport(results)
 		storedJob.DomainHistory = extractDomainHistoryReport(results)
+		storedJob.Documents = extractDocumentMetadataReport(results)
 		storedJob.GitHub = extractGitHubReport(results)
 		storedJob.Packages = extractPackageReport(results)
 		storedJob.StackOverflow = extractStackOverflowReport(results)
@@ -335,6 +362,7 @@ func (o *Orchestrator) collectDerived(ctx context.Context, target models.Target,
 	for index, collector := range active {
 		wg.Add(1)
 		go func(index int, collector Collector) {
+			startedAt := time.Now()
 			defer wg.Done()
 			defer func() {
 				if recovered := recover(); recovered != nil {
@@ -342,6 +370,9 @@ func (o *Orchestrator) collectDerived(ctx context.Context, target models.Target,
 						Source: collector.Name(), FetchedAt: time.Now(), Error: "collector interrompido",
 					}
 				}
+				latency := time.Since(startedAt)
+				results[index].DurationMS = latency.Milliseconds()
+				o.observeModuleResult(results[index], latency)
 			}()
 			results[index] = collector.Collect(ctx, target)
 		}(index, collector)
@@ -401,7 +432,12 @@ func (o *Orchestrator) collectAll(ctx context.Context, target models.Target, job
 			active = append(active, collector)
 		}
 	}
-	resultsCh := make(chan models.ModuleResult, len(active))
+	type collectorOutcome struct {
+		result         models.ModuleResult
+		latency        time.Duration
+		healthObserved bool
+	}
+	resultsCh := make(chan collectorOutcome, len(active))
 	if target.Type != models.TargetUsername && target.Type != models.TargetIdentifier {
 		o.setProgressTotal(jobID, len(active))
 	}
@@ -409,19 +445,25 @@ func (o *Orchestrator) collectAll(ctx context.Context, target models.Target, job
 	for _, c := range active {
 		wg.Add(1)
 		go func(c Collector) {
+			startedAt := time.Now()
 			defer wg.Done()
 			defer func() {
 				if r := recover(); r != nil {
 					log.Printf("collector %s panicked: %v", c.Name(), r)
+					resultsCh <- collectorOutcome{result: models.ModuleResult{
+						Source: c.Name(), FetchedAt: time.Now(), Error: "collector interrompido",
+					}, latency: time.Since(startedAt)}
 				}
 			}()
 			if progressive, ok := c.(progressiveUsernameCollector); ok {
-				resultsCh <- progressive.CollectWithProgress(ctx, target, func(profile models.UsernameProfile, total int) {
+				result := progressive.CollectWithProgress(ctx, target, func(profile models.UsernameProfile, total int) {
 					o.recordUsernameProgress(jobID, c.Name(), profile, total)
+					o.observeUsernameProfile(profile, time.Since(startedAt))
 				})
+				resultsCh <- collectorOutcome{result: result, latency: time.Since(startedAt), healthObserved: true}
 				return
 			}
-			resultsCh <- c.Collect(ctx, target)
+			resultsCh <- collectorOutcome{result: c.Collect(ctx, target), latency: time.Since(startedAt)}
 		}(c)
 	}
 
@@ -429,7 +471,12 @@ func (o *Orchestrator) collectAll(ctx context.Context, target models.Target, job
 	close(resultsCh)
 
 	var results []models.ModuleResult
-	for r := range resultsCh {
+	for outcome := range resultsCh {
+		r := outcome.result
+		r.DurationMS = outcome.latency.Milliseconds()
+		if !outcome.healthObserved {
+			o.observeModuleResult(r, outcome.latency)
+		}
 		results = append(results, r)
 		if target.Type == models.TargetPerson {
 			o.recordPersonResult(jobID, r)
@@ -843,6 +890,16 @@ func extractDomainHistoryReport(results []models.ModuleResult) *models.DomainHis
 	return nil
 }
 
+func extractDocumentMetadataReport(results []models.ModuleResult) *models.DocumentMetadataReport {
+	for _, result := range results {
+		if report, ok := result.Data.(models.DocumentMetadataReport); ok {
+			copy := cloneDocumentMetadataReport(report)
+			return &copy
+		}
+	}
+	return nil
+}
+
 func extractGitHubReport(results []models.ModuleResult) *models.GitHubIntelligenceReport {
 	for _, result := range results {
 		if report, ok := result.Data.(models.GitHubIntelligenceReport); ok {
@@ -922,6 +979,17 @@ func cloneDomainHistoryReport(report models.DomainHistoryReport) models.DomainHi
 	report.HistoricalHosts = append([]string(nil), report.HistoricalHosts...)
 	report.ObservedErrors = append([]string(nil), report.ObservedErrors...)
 	report.SourceCounts = cloneIntMap(report.SourceCounts)
+	return report
+}
+
+func cloneDocumentMetadataReport(report models.DocumentMetadataReport) models.DocumentMetadataReport {
+	report.Documents = append([]models.PublicDocument(nil), report.Documents...)
+	for index := range report.Documents {
+		report.Documents[index].Emails = append([]string(nil), report.Documents[index].Emails...)
+		report.Documents[index].Domains = append([]string(nil), report.Documents[index].Domains...)
+		report.Documents[index].Links = append([]string(nil), report.Documents[index].Links...)
+	}
+	report.ObservedErrors = append([]string(nil), report.ObservedErrors...)
 	return report
 }
 
