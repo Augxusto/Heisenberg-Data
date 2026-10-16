@@ -18,7 +18,7 @@
     rel="stylesheet"
 >
 
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=10">
 </head>
 
 <body>
@@ -67,7 +67,6 @@
                 </label>
                 <p class="search-description">fontes públicas / revisão manual</p>
             </div>
-            <span class="system-status"><i></i> fontes operacionais</span>
         </div>
 
         <div class="input-wrapper">
@@ -95,6 +94,28 @@
                 Consultar
             </button>
 
+        </div>
+
+        <div class="source-status-anchor">
+            <button class="system-status" id="sourceStatusButton" type="button" aria-label="Diagnóstico das fontes" aria-expanded="false" aria-controls="sourceStatusPanel">
+                diagnóstico das fontes
+            </button>
+            <section class="source-status-panel" id="sourceStatusPanel" hidden aria-label="Diagnóstico das fontes">
+                <header>
+                    <div>
+                        <strong id="sourceStatusSummary">fontes ainda não verificadas</strong>
+                        <span>estado observado nas consultas desta execução</span>
+                    </div>
+                    <button id="sourceStatusRefresh" type="button">atualizar</button>
+                </header>
+                <div class="source-status-legend" aria-hidden="true">
+                    <span data-state="confirmed">confirmado</span>
+                    <span data-state="no_result">sem resultado</span>
+                    <span data-state="unconfirmed">inconclusivo</span>
+                    <span data-state="unavailable">indisponível</span>
+                </div>
+                <div class="source-status-list" id="sourceStatusList" aria-live="polite"></div>
+            </section>
         </div>
 
         <div class="person-context" id="personContext" hidden>
@@ -172,9 +193,9 @@
 </footer>
 
 
-<script src="case-graph.js?v=9"></script>
+<script src="case-graph.js?v=10"></script>
 <script src="case-graph-view.js?v=6"></script>
-<script src="script.js?v=10"></script>
+<script src="script.js?v=13"></script>
 
 </body>
 

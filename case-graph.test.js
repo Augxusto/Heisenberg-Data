@@ -354,3 +354,36 @@ test("candidato do Stack Overflow preserva a origem e o link declarado", functio
         return signal.value === "https://stackoverflow.com/users/42/alice";
     }));
 });
+
+test("documentos públicos preservam hash e vínculos citados no caso", function () {
+    let caseFile = cases.createCase("Documentos");
+    caseFile = cases.addInvestigation(caseFile, cases.snapshotInvestigation({
+        id: "document-example",
+        target_type: "domain",
+        target: "example.com",
+        documents: {
+            domain: "example.com",
+            documents: [{
+                url: "https://example.com/relatorio.pdf",
+                filename: "relatorio.pdf",
+                format: "pdf",
+                title: "Relatório público",
+                author: "Equipe",
+                sha256: "a".repeat(64),
+                emails: ["contato@example.com"],
+                domains: ["cdn.example.com"],
+                source: "sitemap.xml"
+            }]
+        }
+    }));
+
+    const restored = cases.parseCase(cases.serializeCase(caseFile));
+    assert.equal(restored.investigations[0].documents.documents[0].sha256, "a".repeat(64));
+    const graph = cases.buildGraph(restored);
+    assert.ok(graph.edges.some(function (edge) { return edge.label === "publica documento"; }));
+    assert.ok(graph.edges.some(function (edge) { return edge.label === "menciona email"; }));
+    assert.ok(graph.edges.some(function (edge) { return edge.label === "menciona domínio"; }));
+    assert.ok(cases.comparisonSignals(restored.investigations[0]).some(function (signal) {
+        return signal.category === "document" && signal.value === "https://example.com/relatorio.pdf";
+    }));
+});

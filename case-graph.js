@@ -187,6 +187,29 @@
         };
     }
 
+    function copyDocumentReport(report) {
+        if (!report || typeof report !== "object") {
+            return null;
+        }
+        return {
+            domain: cleanText(report.domain).slice(0, 320),
+            documents: Array.isArray(report.documents) ? report.documents.map(function (document) {
+                const url = cleanText(document.url);
+                return {
+                    url: /^https?:\/\//i.test(url) ? url.slice(0, 1500) : "",
+                    filename: cleanText(document.filename).slice(0, 320),
+                    format: cleanText(document.format).slice(0, 20),
+                    title: cleanText(document.title).slice(0, 320),
+                    author: cleanText(document.author).slice(0, 240),
+                    sha256: cleanText(document.sha256).slice(0, 128),
+                    emails: Array.isArray(document.emails) ? document.emails.map(String).slice(0, 20) : [],
+                    domains: Array.isArray(document.domains) ? document.domains.map(String).slice(0, 30) : [],
+                    source: cleanText(document.source).slice(0, 120)
+                };
+            }).filter(function (document) { return document.url; }).slice(0, 12) : []
+        };
+    }
+
     function snapshotInvestigation(job, profiles) {
         if (!job || !job.id || !job.target_type) {
             throw new Error("Investigação inválida para inclusão no caso.");
@@ -222,6 +245,7 @@
             domain_network: copyDomainNetwork(job.domain_network),
             packages: copyPackageReport(job.packages),
             stack_overflow: copyStackOverflowReport(job.stack_overflow),
+            documents: copyDocumentReport(job.documents),
             timeline: copyTimeline(job.timeline)
         };
     }
@@ -252,6 +276,7 @@
 		const domainNetwork = copyDomainNetwork(item.domain_network);
 		const packages = copyPackageReport(item.packages);
 		const stackOverflow = copyStackOverflowReport(item.stack_overflow);
+		const documents = copyDocumentReport(item.documents);
 
         return {
             id: cleanText(item.id, makeId("investigation")),
@@ -268,6 +293,7 @@
             domain_network: domainNetwork,
             packages: packages,
             stack_overflow: stackOverflow,
+            documents: documents,
             timeline: copyTimeline(item.timeline)
         };
     }
@@ -436,6 +462,17 @@
                 add("profile", profile.website_url, "declared_profile", "derived", ["Stack Overflow"]);
             });
         }
+        if (investigation.documents) {
+            (investigation.documents.documents || []).forEach(function (document) {
+                add("document", document.url, "public_document", "observed", [document.source || "documento público"]);
+                document.emails.forEach(function (email) {
+                    add("email", email, "document_email", "observed", [document.url]);
+                });
+                document.domains.forEach(function (domain) {
+                    add("domain", domain, "document_domain", "observed", [document.url]);
+                });
+            });
+        }
         return Array.from(signals.values()).sort(function (a, b) {
             return a.category.localeCompare(b.category) || a.value.localeCompare(b.value);
         });
@@ -550,7 +587,10 @@
             ip_address: "resolve para",
             network_prefix: "pertence ao prefixo",
             asn: "anunciado por",
-            package: "pacote público"
+            package: "pacote público",
+			public_document: "documento público",
+			document_email: "email citado no documento",
+			document_domain: "domínio citado no documento"
         }[type] || "evidência pública";
     }
 
@@ -705,6 +745,28 @@
                         );
                         connect(packageId, repositoryId, "repositório declarado", "derived");
                     }
+                });
+            }
+
+            if (investigation.documents) {
+                investigation.documents.documents.forEach(function (document) {
+                    const documentId = graphNode(
+                        nodes,
+                        "document:" + document.url.toLowerCase(),
+                        document.title || document.filename || document.url,
+                        "source",
+                        (document.format || "documento").toUpperCase() + (document.author ? " · " + document.author : ""),
+                        document.url
+                    );
+                    connect(targetId, documentId, "publica documento", "observed");
+                    document.emails.forEach(function (email) {
+                        const emailId = graphNode(nodes, "email:" + email.toLowerCase(), email, "entity", "email citado");
+                        connect(documentId, emailId, "menciona email", "observed");
+                    });
+                    document.domains.forEach(function (domain) {
+                        const domainId = graphNode(nodes, "domain:" + domain.toLowerCase(), domain, "entity", "domínio citado");
+                        connect(documentId, domainId, "menciona domínio", "observed");
+                    });
                 });
             }
 

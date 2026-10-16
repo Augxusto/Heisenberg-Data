@@ -13,7 +13,7 @@ Heisenberg Data é uma plataforma pessoal de OSINT para consultar fontes públic
 | Entrada | Implementação atual | Resultado |
 | --- | --- | --- |
 | `@username` ou identificador simples | Consulta concorrente em 63 plataformas públicas | Perfis confirmados, ausentes, não confirmados, bloqueados ou com erro |
-| Domínio ou URL | DNS, postura de email, HTTP/TLS, arquivos e índices históricos públicos | Dossiê técnico do domínio, site, histórico e hosts relacionados |
+| Domínio ou URL | DNS, postura de email, HTTP/TLS, arquivos históricos e documentos públicos | Dossiê técnico do domínio, site, histórico, documentos e hosts relacionados |
 | Nome completo | GitHub, Wikidata e busca web pela instância própria do SearXNG | Candidatos, evidências, score explicável e contradições |
 | Email | Consulta de exposição conhecida no XposedOrNot | Aba independente de vazamentos com nomes, datas e classes de dados quando disponíveis |
 | CPF | Utilitário de validação matemática estritamente local e consentida | Resultado mascarado, sem consulta externa, caso local, vínculos ou enriquecimento |
@@ -60,6 +60,10 @@ Plataformas consultadas:
 - Consulta amostras limitadas dos índices públicos da Wayback Machine e dos quatro crawls recentes do Common Crawl, sem chave ou API paga.
 - Exibe primeira e última observação da amostra limitada, URLs antigas, hosts históricos e a origem de cada registro, sem confundir presença em arquivo com disponibilidade atual.
 - Não transforma URLs históricas em pivôs automáticos, evitando fan-out e crescimento indevido do grafo.
+- Descobre PDFs, DOCX e PPTX publicados no próprio domínio por entrada direta, `sitemap.xml` e amostra da Wayback Machine.
+- Baixa no máximo oito documentos de até 8 MB, nunca executa macros ou conteúdo incorporado e descarta o arquivo após extrair metadados.
+- Exibe hash SHA-256, autor/título declarados, software produtor, datas declaradas e emails, domínios e links presentes no conteúdo legível.
+- Mantém explícito que autoria e datas são campos informados pelo arquivo e não comprovam autoria real.
 
 ### Busca por pessoa
 
@@ -184,10 +188,18 @@ O XposedOrNot recebe o email completo na URL. Use essa consulta somente para ema
 - Layout responsivo e acessível, com abas e estados de resultado.
 - API key opcional para proteger a instalação e rate limit por IP apenas na criação de investigações.
 - CORS configurável e endpoint público de saúde.
+- Diagnóstico por fonte observado durante as consultas, com estado `não verificada`, `confirmado`, `sem resultado`, `inconclusivo` ou `indisponível`.
+- Painel expansível na Home com latência da última observação, quantidade de verificações e falhas consecutivas, sem registrar o alvo consultado.
+- Matriz de cobertura por investigação, preservando quais fontes responderam, não encontraram o alvo, ficaram inconclusivas ou falharam.
+- Passaporte por evidência normalizada com identificador estável, SHA-256 do fato sanitizado, origem, instante observado, validade sugerida e versões do collector e das regras.
 
 ### Relatórios exportáveis
 
 - Gera relatórios JSON versionados e dois PDFs distintos: `visual` e `technical`.
+- Exporta achados em CSV, relações em CSV compatível com fluxos tabulares/Maltego/Gephi, relatório em Markdown e bundle STIX 2.1.
+- Inclui identificador, hash e validade do passaporte nas exportações CSV e no JSON técnico.
+- Gera um pacote ZIP com JSON, Markdown, CSVs, STIX e `manifest.sha256` para conferência de integridade.
+- Neutraliza células iniciadas por fórmulas nas exportações CSV para evitar execução acidental ao abrir em planilhas.
 - O PDF visual usa linguagem simples, conclusão destacada, métricas, principais resultados e avisos essenciais para leitores não técnicos.
 - O relatório técnico inclui evidências, candidatos, estado dos módulos, linha do tempo e links das fontes.
 - Cada achado recebe uma faixa de confiança legível e, quando necessário, um aviso específico sobre a limitação do sinal.
@@ -380,6 +392,13 @@ curl -OJ -H "X-API-Key: SUA_CHAVE" \
   "http://localhost:8080/investigate/ID_DO_JOB/export/pdf?view=summary"
 ```
 
+Também estão disponíveis os caminhos `csv`, `relations`, `markdown`, `stix` e `zip`:
+
+```bash
+curl -OJ -H "X-API-Key: SUA_CHAVE" \
+  "http://localhost:8080/investigate/ID_DO_JOB/export/zip?view=technical"
+```
+
 Tipos aceitos:
 
 ```json
@@ -421,6 +440,15 @@ curl -H "X-API-Key: SUA_CHAVE" \
 
 O polling de status não consome a cota de criação de investigações.
 
+O diagnóstico operacional das fontes está disponível separadamente:
+
+```bash
+curl -H "X-API-Key: SUA_CHAVE" \
+  http://localhost:8080/sources/status
+```
+
+O estado é construído a partir das consultas realizadas desde a inicialização do processo. `Sem resultado` significa que a fonte respondeu normalmente, mas não confirmou o alvo; não é tratado como falha.
+
 ## Testes e validação
 
 ```bash
@@ -435,7 +463,7 @@ docker compose config --quiet
 docker compose build orchestrator
 ```
 
-Os testes cobrem rate limiting, CORS, validação de contexto, geração de variantes, correlação explicável de achados e pessoas, classificação de usernames, CPF, CNPJ, ciclo completo da API, relatórios JSON/PDF e collectors de domínio, GitHub, SearXNG, Wikidata e XposedOrNot.
+Os testes cobrem rate limiting, CORS, validação de contexto, geração de variantes, correlação explicável de achados e pessoas, classificação de usernames, CPF, CNPJ, ciclo completo da API, relatórios e exportações, metadados de documentos e collectors de domínio, GitHub, SearXNG, Wikidata e XposedOrNot.
 
 ## Segurança, privacidade e uso responsável
 

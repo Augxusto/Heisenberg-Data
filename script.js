@@ -20,6 +20,11 @@ const personUsernames = document.getElementById("personUsernames");
 const cpfConsent = document.getElementById("cpfConsent");
 const cpfAuthorized = document.getElementById("cpfAuthorized");
 const cpfOfficialBtn = document.getElementById("cpfOfficialBtn");
+const sourceStatusButton = document.getElementById("sourceStatusButton");
+const sourceStatusPanel = document.getElementById("sourceStatusPanel");
+const sourceStatusSummary = document.getElementById("sourceStatusSummary");
+const sourceStatusList = document.getElementById("sourceStatusList");
+const sourceStatusRefresh = document.getElementById("sourceStatusRefresh");
 
 // Trocar pela URL real do orquestrador em produção (ou usar variável de
 // ambiente/config injetada no build, em vez de hardcode).
@@ -347,6 +352,7 @@ async function performSearch() {
                 : "Concluído — " + resultCount + (resultCount === 1 ? " resultado" : " resultados"),
             false
         );
+        loadSourceStatus(false);
 
     } catch (err) {
 
@@ -470,6 +476,7 @@ function renderResults(job) {
 	appendReportExport(job);
 	renderCaseWorkspace(job);
 	appendPivotSummary(job.pivots);
+	appendTraceability(job);
 
     const usernameProfiles = getUsernameProfiles(job);
 
@@ -486,7 +493,7 @@ function renderResults(job) {
     }
 
     if (job.target_type === "domain") {
-        renderDomainReport(job.domain_dns, job.domain_web, job.domain_rdap, job.domain_network, job.domain_history, job.findings || []);
+        renderDomainReport(job.domain_dns, job.domain_web, job.domain_rdap, job.domain_network, job.domain_history, job.documents, job.findings || []);
         renderInvestigationTimeline(job.timeline || []);
         return;
     }
@@ -509,6 +516,7 @@ function renderResults(job) {
 
     if (usernameProfiles.length > 0) {
         renderUsernameSummary(usernameProfiles);
+        renderBlockedUsernameProfiles(usernameProfiles);
     }
 
     if (job.github) {
@@ -681,7 +689,7 @@ function renderCaseWorkspace(job) {
 }
 
 
-function renderDomainReport(dns, web, registration, network, history, findings) {
+function renderDomainReport(dns, web, registration, network, history, documents, findings) {
 
     const tabs = document.createElement("div");
     tabs.className = "result-tabs";
@@ -693,6 +701,7 @@ function renderDomainReport(dns, web, registration, network, history, findings) 
         ["Web e TLS", "domain-web-panel"],
         ["Arquivos públicos", "domain-files-panel"],
         ["Histórico (" + (history && history.urls ? history.urls.length : 0) + ")", "domain-history-panel"],
+        ["Documentos (" + (documents && documents.documents ? documents.documents.length : 0) + ")", "domain-documents-panel"],
         ["Hosts relacionados (" + findings.filter(function (item) { return item.type === "subdomain"; }).length + ")", "domain-hosts-panel"]
     ];
     const items = panelSpecs.map(function (spec, index) {
@@ -716,19 +725,20 @@ function renderDomainReport(dns, web, registration, network, history, findings) 
         tabs.appendChild(item.button);
     });
 
-    renderDomainOverview(items[0].panel, dns, web, registration, network, history);
+    renderDomainOverview(items[0].panel, dns, web, registration, network, history, documents);
     renderDomainDNS(items[1].panel, dns);
     renderDomainRegistrationNetwork(items[2].panel, registration, network);
     renderDomainWeb(items[3].panel, web);
     renderDomainPublicFiles(items[4].panel, web);
     renderDomainHistory(items[5].panel, history);
-    renderDomainHosts(items[6].panel, findings);
+    renderDomainDocuments(items[6].panel, documents);
+    renderDomainHosts(items[7].panel, findings);
     resultsContainer.appendChild(tabs);
     items.forEach(function (item) { resultsContainer.appendChild(item.panel); });
 }
 
 
-function renderDomainOverview(container, dns, web, registration, network, history) {
+function renderDomainOverview(container, dns, web, registration, network, history, documents) {
 
     const card = document.createElement("article");
     card.className = "result-card domain-overview";
@@ -747,6 +757,7 @@ function renderDomainOverview(container, dns, web, registration, network, histor
     appendBreachMetric(metrics, "Registro", registration && registration.found ? (registration.registrar || "RDAP localizado") : "não observado");
     appendBreachMetric(metrics, "Rede", network && network.asns && network.asns.length ? network.asns.map(function (item) { return "AS" + item.number; }).join(", ") : "sem ASN observado");
     appendBreachMetric(metrics, "Arquivo", history && history.urls && history.urls.length ? history.urls.length + " URLs" : "sem observação");
+    appendBreachMetric(metrics, "Documentos", documents && documents.documents && documents.documents.length ? documents.documents.length + " analisados" : "não observados");
     card.appendChild(metrics);
     const note = document.createElement("p");
     note.className = "breach-message";
@@ -937,6 +948,55 @@ function renderDomainHistory(container, history) {
     if (history.observed_errors && history.observed_errors.length) {
         appendDomainSection(container, "Falhas parciais", [["Fontes", history.observed_errors.join("\n")]]);
     }
+}
+
+
+function renderDomainDocuments(container, report) {
+
+    if (!report) {
+        appendDomainEmpty(container, "A coleta de documentos públicos não retornou um relatório.");
+        return;
+    }
+    appendDomainSection(container, "Cobertura", [
+        ["Candidatos", String(report.candidate_count || 0)],
+        ["Analisados", String((report.documents || []).length)],
+        ["Ignorados", String(report.skipped_count || 0)]
+    ]);
+    const documents = report.documents || [];
+    if (!documents.length) {
+        appendDomainEmpty(container, "Nenhum PDF, DOCX ou PPTX público foi localizado na amostra.");
+    }
+    documents.forEach(function (document) {
+        const rows = [
+            ["URL", document.url],
+            ["Formato", String(document.format || "").toUpperCase() + " · " + formatDocumentSize(document.size)],
+            ["Título", document.title], ["Autor declarado", document.author],
+            ["Criador", document.creator], ["Produtor", document.producer],
+            ["Criado", document.created_at], ["Modificado", document.modified_at],
+            ["Emails", (document.emails || []).join("\n")],
+            ["Domínios", (document.domains || []).join("\n")],
+            ["Links", (document.links || []).join("\n")],
+            ["SHA-256", document.sha256], ["Descoberta", document.source]
+        ];
+        appendDomainSection(container, document.title || document.filename || "Documento público", rows, true);
+    });
+    if (report.observed_errors && report.observed_errors.length) {
+        appendDomainSection(container, "Falhas parciais", [["Observações", report.observed_errors.join("\n")]]);
+    }
+    const note = document.createElement("div");
+    note.className = "breach-disclaimer";
+    note.textContent = "Somente arquivos já públicos são lidos, com limite de 8 MB. Macros e conteúdo incorporado não são executados. Autor e datas são campos declarados pelo próprio arquivo.";
+    container.appendChild(note);
+}
+
+
+function formatDocumentSize(value) {
+
+    const bytes = Number(value || 0);
+    if (!bytes) return "0 B";
+    if (bytes < 1024) return bytes + " B";
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1).replace(".0", "") + " KB";
+    return (bytes / (1024 * 1024)).toFixed(1).replace(".0", "") + " MB";
 }
 
 
@@ -1902,6 +1962,134 @@ function appendPivotSummary(pivots) {
 }
 
 
+function appendTraceability(job) {
+    const coverage = Array.isArray(job.coverage) ? job.coverage : [];
+    const passportsByID = new Map();
+    (job.findings || []).forEach(function (finding) {
+        (finding.passports || []).forEach(function (passport) {
+            passportsByID.set(passport.id, passport);
+        });
+    });
+    (job.evidence || []).forEach(function (evidence) {
+        if (evidence.passport) {
+            passportsByID.set(evidence.passport.id, evidence.passport);
+        }
+    });
+    const passports = Array.from(passportsByID.values());
+    if (coverage.length === 0 && passports.length === 0) {
+        return;
+    }
+
+    const details = document.createElement("details");
+    details.className = "traceability-panel";
+    const summary = document.createElement("summary");
+    summary.textContent = "rastreabilidade · " + passports.length +
+        (passports.length === 1 ? " passaporte" : " passaportes") +
+        " · " + coverage.length + " fontes";
+    details.appendChild(summary);
+
+    const body = document.createElement("div");
+    body.className = "traceability-body";
+    if (coverage.length > 0) {
+        const counts = coverage.reduce(function (result, item) {
+            result[item.state] = (result[item.state] || 0) + 1;
+            return result;
+        }, {});
+        const heading = document.createElement("div");
+        heading.className = "traceability-heading";
+        heading.textContent = "cobertura desta consulta";
+        body.appendChild(heading);
+
+        const metrics = document.createElement("div");
+        metrics.className = "traceability-metrics";
+        [
+            ["confirmado", counts.confirmed || 0, "confirmed"],
+            ["sem resultado", counts.no_result || 0, "no_result"],
+            ["inconclusivo", counts.unconfirmed || 0, "unconfirmed"],
+            ["indisponível", counts.unavailable || 0, "unavailable"]
+        ].forEach(function (entry) {
+            const metric = document.createElement("span");
+            metric.dataset.state = entry[2];
+            metric.textContent = entry[1] + " " + entry[0];
+            metrics.appendChild(metric);
+        });
+        body.appendChild(metrics);
+
+        const matrix = document.createElement("div");
+        matrix.className = "coverage-matrix";
+        coverage.forEach(function (source) {
+            const row = document.createElement("div");
+            row.className = "coverage-row";
+            row.dataset.state = source.state || "unchecked";
+            const identity = document.createElement("div");
+            const label = document.createElement("strong");
+            label.textContent = source.label || source.id;
+            const group = document.createElement("span");
+            group.textContent = source.group || "geral";
+            identity.append(label, group);
+            const result = document.createElement("div");
+            result.className = "coverage-result";
+            result.textContent = sourceHealthLabel(source.state) +
+                (source.duration_ms ? " · " + source.duration_ms + " ms" : "") +
+                (source.result_count ? " · " + source.result_count + " resultado(s)" : "");
+            row.append(identity, result);
+            matrix.appendChild(row);
+        });
+        body.appendChild(matrix);
+    }
+
+    if (passports.length > 0) {
+        const heading = document.createElement("div");
+        heading.className = "traceability-heading passport-heading";
+        heading.textContent = "passaportes das evidências";
+        body.appendChild(heading);
+        const list = document.createElement("div");
+        list.className = "passport-list";
+        passports.forEach(function (passport) {
+            const row = document.createElement("div");
+            row.className = "passport-row";
+            const title = document.createElement("div");
+            const value = document.createElement("strong");
+            value.textContent = passport.entity_value || passport.entity_type || "evidência";
+            const source = document.createElement("span");
+            source.textContent = passport.source || "fonte não informada";
+            title.append(value, source);
+            const technical = document.createElement("code");
+            technical.textContent = passport.id + " · sha256 " + String(passport.content_sha256 || "").slice(0, 16) + "…";
+            const dates = document.createElement("span");
+            dates.textContent = "observado " + formatTraceabilityDate(passport.observed_at) +
+                " · revisar após " + formatTraceabilityDate(passport.fresh_until);
+            row.append(title, technical, dates);
+            const sourceURL = safeGraphURL(passport.source_url);
+            if (sourceURL) {
+                const link = document.createElement("a");
+                link.href = sourceURL;
+                link.target = "_blank";
+                link.rel = "noopener noreferrer";
+                link.textContent = "fonte ↗";
+                row.appendChild(link);
+            }
+            list.appendChild(row);
+        });
+        body.appendChild(list);
+    }
+
+    details.appendChild(body);
+    resultsContainer.appendChild(details);
+}
+
+
+function formatTraceabilityDate(value) {
+    const date = new Date(value);
+    if (!value || Number.isNaN(date.getTime())) {
+        return "não informado";
+    }
+    return new Intl.DateTimeFormat("pt-BR", {
+        dateStyle: "short", timeStyle: "short"
+    }).format(date);
+}
+
+
 function appendReportExport(job) {
 
     if (!job || !job.id) {
@@ -1917,7 +2105,7 @@ function appendReportExport(job) {
     const heading = document.createElement("strong");
     heading.textContent = "Relatório";
     const description = document.createElement("span");
-    description.textContent = "Visual para leitura simples ou técnico com todas as evidências.";
+    description.textContent = "Leitura humana, evidências tabulares e formatos de interoperabilidade.";
     copy.appendChild(heading);
     copy.appendChild(description);
 
@@ -1926,7 +2114,12 @@ function appendReportExport(job) {
     [
         ["pdf", "visual", "PDF visual"],
         ["pdf", "technical", "PDF técnico"],
-        ["json", "technical", "JSON técnico"]
+        ["json", "technical", "JSON técnico"],
+        ["csv", "technical", "CSV evidências"],
+        ["relations", "technical", "CSV relações"],
+        ["markdown", "technical", "Markdown"],
+        ["stix", "technical", "STIX 2.1"],
+        ["zip", "technical", "Pacote ZIP"]
     ].forEach(function (entry) {
         const button = document.createElement("button");
         button.type = "button";
@@ -3437,6 +3630,37 @@ function formatTimelineDate(value) {
 }
 
 
+function renderBlockedUsernameProfiles(profiles) {
+
+    profiles.filter(function (profile) {
+        return profile.status === "blocked";
+    }).forEach(function (profile) {
+        const card = document.createElement("div");
+        card.className = "result-card";
+
+        const source = document.createElement("div");
+        source.className = "result-source";
+        source.textContent = profile.platform + " · consulta bloqueada";
+
+        const value = document.createElement("a");
+        value.className = "result-value";
+        value.textContent = profile.url;
+        value.href = profile.url;
+        value.target = "_blank";
+        value.rel = "noopener noreferrer";
+
+        const meta = document.createElement("div");
+        meta.className = "result-meta";
+        meta.textContent = "A plataforma impediu a confirmação automática. Abra o link para verificar manualmente.";
+
+        card.appendChild(source);
+        card.appendChild(value);
+        card.appendChild(meta);
+        resultsContainer.appendChild(card);
+    });
+}
+
+
 function setSearching(isSearching, label) {
 
     searchBtn.disabled = isSearching;
@@ -3580,10 +3804,101 @@ async function apiFetch(url, options) {
 }
 
 
+async function loadSourceStatus(showLoading) {
+    if (showLoading) {
+        sourceStatusList.textContent = "consultando diagnóstico...";
+    }
+    try {
+        const response = await apiFetch(API_BASE + "/sources/status");
+        if (!response.ok) {
+            throw new Error("status " + response.status);
+        }
+        renderSourceStatus(await response.json());
+    } catch (error) {
+        sourceStatusSummary.textContent = "diagnóstico indisponível";
+        sourceStatusList.textContent = "não foi possível consultar o estado das fontes";
+    }
+}
+
+
+function renderSourceStatus(summary) {
+    const sources = Array.isArray(summary.sources) ? summary.sources : [];
+    sourceStatusSummary.textContent = summary.checked > 0
+        ? summary.online + "/" + summary.checked + " fontes online"
+        : summary.total + " fontes cadastradas · aguardando consultas";
+    sourceStatusButton.textContent = summary.checked > 0
+        ? summary.online + "/" + summary.checked + " fontes online"
+        : summary.total + " fontes cadastradas";
+    sourceStatusButton.classList.toggle("has-failures", Number(summary.unavailable) > 0);
+    sourceStatusList.innerHTML = "";
+
+    if (sources.length === 0) {
+        sourceStatusList.textContent = "nenhuma fonte registrada";
+        return;
+    }
+
+    let currentGroup = "";
+    sources.forEach(function (source) {
+        if (source.group !== currentGroup) {
+            currentGroup = source.group;
+            const group = document.createElement("div");
+            group.className = "source-status-group";
+            group.textContent = currentGroup;
+            sourceStatusList.appendChild(group);
+        }
+        const row = document.createElement("div");
+        row.className = "source-status-row";
+        row.dataset.state = source.state || "unchecked";
+
+        const identity = document.createElement("div");
+        const label = document.createElement("strong");
+        label.textContent = source.label || source.id;
+        const detail = document.createElement("span");
+        detail.textContent = sourceHealthLabel(source.state) +
+            (source.latency_ms ? " · " + source.latency_ms + " ms" : "");
+        identity.append(label, detail);
+
+        const checks = document.createElement("span");
+        checks.className = "source-status-checks";
+        checks.textContent = source.checks ? source.checks + "×" : "—";
+        row.append(identity, checks);
+        sourceStatusList.appendChild(row);
+    });
+}
+
+
+function sourceHealthLabel(state) {
+    return {
+        unchecked: "não verificada",
+        confirmed: "respondeu · resultado confirmado",
+        no_result: "respondeu · sem resultado",
+        unconfirmed: "respondeu · inconclusivo",
+        unavailable: "indisponível"
+    }[state] || "estado desconhecido";
+}
+
+
+function toggleSourceStatus(forceOpen) {
+    const shouldOpen = typeof forceOpen === "boolean" ? forceOpen : sourceStatusPanel.hidden;
+    sourceStatusPanel.hidden = !shouldOpen;
+    sourceStatusButton.setAttribute("aria-expanded", String(shouldOpen));
+    if (shouldOpen) {
+        loadSourceStatus(true);
+    }
+}
+
+
 searchBtn.addEventListener(
     "click",
     performSearch
 );
+
+sourceStatusButton.addEventListener("click", function () {
+    toggleSourceStatus();
+});
+sourceStatusRefresh.addEventListener("click", function () {
+    loadSourceStatus(true);
+});
 
 
 closeInvestigation.addEventListener("click", closeInvestigationPanel);
@@ -3601,8 +3916,19 @@ investigationPanel.addEventListener("click", function (event) {
 });
 
 document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && !sourceStatusPanel.hidden) {
+        toggleSourceStatus(false);
+        sourceStatusButton.focus();
+        return;
+    }
     if (event.key === "Escape" && document.body.classList.contains("has-results")) {
         closeInvestigationPanel();
+    }
+});
+
+document.addEventListener("click", function (event) {
+    if (!sourceStatusPanel.hidden && !sourceStatusPanel.contains(event.target) && event.target !== sourceStatusButton) {
+        toggleSourceStatus(false);
     }
 });
 
