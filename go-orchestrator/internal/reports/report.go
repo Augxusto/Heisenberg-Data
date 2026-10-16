@@ -39,6 +39,7 @@ type Document struct {
 	Findings      []Finding                          `json:"findings,omitempty"`
 	Evidence      []models.Evidence                  `json:"evidence,omitempty"`
 	Coverage      []models.SourceCoverage            `json:"coverage,omitempty"`
+	Guided        *models.GuidedInvestigation        `json:"guided,omitempty"`
 	Candidates    []models.PersonCandidate           `json:"candidates,omitempty"`
 	Modules       []Module                           `json:"modules,omitempty"`
 	Timeline      []TimelineEvent                    `json:"timeline"`
@@ -62,13 +63,14 @@ type Document struct {
 }
 
 type Investigation struct {
-	ID         string            `json:"id"`
-	Target     string            `json:"target"`
-	TargetType models.TargetType `json:"target_type"`
-	Status     models.JobStatus  `json:"status"`
-	CreatedAt  time.Time         `json:"created_at"`
-	UpdatedAt  time.Time         `json:"updated_at"`
-	Error      string            `json:"error,omitempty"`
+	ID         string                   `json:"id"`
+	Target     string                   `json:"target"`
+	TargetType models.TargetType        `json:"target_type"`
+	Status     models.JobStatus         `json:"status"`
+	CreatedAt  time.Time                `json:"created_at"`
+	UpdatedAt  time.Time                `json:"updated_at"`
+	Error      string                   `json:"error,omitempty"`
+	Mode       models.InvestigationMode `json:"mode"`
 }
 
 type Summary struct {
@@ -131,7 +133,7 @@ func Build(job *models.Job, view View, generatedAt time.Time) Document {
 		GeneratedAt:   generatedAt.UTC(),
 		Investigation: Investigation{
 			ID: job.ID, Target: job.Target, TargetType: job.TargetType, Status: job.Status,
-			CreatedAt: job.CreatedAt, UpdatedAt: job.UpdatedAt, Error: job.Error,
+			CreatedAt: job.CreatedAt, UpdatedAt: job.UpdatedAt, Error: job.Error, Mode: job.Mode,
 		},
 		EmailAnalysis: cloneEmailAnalysis(job.EmailAnalysis),
 		EmailProfiles: reportEmailProfiles(job.Raw),
@@ -150,6 +152,7 @@ func Build(job *models.Job, view View, generatedAt time.Time) Document {
 		Warnings:      reportWarnings(job),
 		Pivots:        job.Pivots,
 		Coverage:      append([]models.SourceCoverage(nil), job.Coverage...),
+		Guided:        cloneGuidedReport(job.Guided),
 	}
 
 	document.Findings = reportFindings(job.Findings)
@@ -174,6 +177,21 @@ func Build(job *models.Job, view View, generatedAt time.Time) Document {
 		document.Summary.BreachCount = job.BreachReport.Count
 	}
 	return document
+}
+
+func cloneGuidedReport(input *models.GuidedInvestigation) *models.GuidedInvestigation {
+	if input == nil {
+		return nil
+	}
+	output := *input
+	if len(input.AppliedFilters) > 0 {
+		output.AppliedFilters = make(map[string][]string, len(input.AppliedFilters))
+		for key, values := range input.AppliedFilters {
+			output.AppliedFilters[key] = append([]string(nil), values...)
+		}
+	}
+	output.Facets = append([]models.GuidedFacet(nil), input.Facets...)
+	return &output
 }
 
 func reportFindings(findings []models.Finding) []Finding {

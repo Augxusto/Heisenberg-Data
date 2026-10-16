@@ -100,6 +100,7 @@ func newMux(orch *orchestrator.Orchestrator, rateLimit *middleware.RateLimiter) 
 	mux.Handle("POST /investigate", rateLimit.Middleware(handleInvestigate(orch)))
 	mux.HandleFunc("GET /investigate/{id}/status", handleStatus(orch))
 	mux.HandleFunc("GET /investigate/{id}/report", handleReport(orch))
+	mux.HandleFunc("POST /investigate/{id}/guided", handleGuidedInvestigation(orch))
 	mux.HandleFunc("GET /investigate/{id}/export/json", handleJSONExport(orch))
 	mux.HandleFunc("GET /investigate/{id}/export/pdf", handlePDFExport(orch))
 	mux.HandleFunc("GET /investigate/{id}/export/csv", handleStructuredExport(orch, "text/csv; charset=utf-8", "csv", reports.RenderCSV))
@@ -239,6 +240,8 @@ func handleStatus(orch *orchestrator.Orchestrator) http.HandlerFunc {
 			"status":         job.Status,
 			"target":         job.Target,
 			"target_type":    job.TargetType,
+			"mode":           job.Mode,
+			"guided":         job.Guided,
 			"progress":       job.Progress,
 			"pivots":         job.Pivots,
 			"findings":       job.Findings,
@@ -265,6 +268,34 @@ func handleStatus(orch *orchestrator.Orchestrator) http.HandlerFunc {
 	}
 }
 
+func handleGuidedInvestigation(orch *orchestrator.Orchestrator) http.HandlerFunc {
+	type request struct {
+		Filters map[string][]string      `json:"filters"`
+		Mode    models.InvestigationMode `json:"mode,omitempty"`
+	}
+	return func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
+		decoder := json.NewDecoder(r.Body)
+		decoder.DisallowUnknownFields()
+		var payload request
+		if err := decoder.Decode(&payload); err != nil {
+			http.Error(w, `{"error":"payload inválido"}`, http.StatusBadRequest)
+			return
+		}
+		job, err := orch.UpdateGuidedInvestigation(r.PathValue("id"), payload.Mode, payload.Filters)
+		if err != nil {
+			status := http.StatusBadRequest
+			if strings.Contains(err.Error(), "não encontrado") {
+				status = http.StatusNotFound
+			}
+			http.Error(w, `{"error":`+strconvQuote(err.Error())+`}`, status)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{"mode": job.Mode, "guided": job.Guided})
+	}
+}
+
 func buildTarget(req models.InvestigateRequest) (models.Target, error) {
 	value := strings.TrimSpace(req.Target)
 	if value == "" || len([]rune(value)) > 160 {
@@ -283,7 +314,17 @@ func buildTarget(req models.InvestigateRequest) (models.Target, error) {
 		return models.Target{}, fmt.Errorf("target_type não suportado")
 	}
 
-	target := models.Target{Type: targetType, Value: value}
+	mode := req.Mode
+	if mode == "" {
+		mode = models.ModeDirect
+	}
+	if mode != models.ModeDirect && mode != models.ModeGuided {
+		return models.Target{}, fmt.Errorf("modo de investigação não suportado")
+	}
+	if mode == models.ModeGuided && targetType != models.TargetPerson {
+		return models.Target{}, fmt.Errorf("modo guiado disponível somente para busca por pessoa")
+	}
+	target := models.Target{Type: targetType, Value: value, Mode: mode}
 	if targetType == models.TargetEmail {
 		address, parseErr := mail.ParseAddress(value)
 		if parseErr != nil || address.Address != value {

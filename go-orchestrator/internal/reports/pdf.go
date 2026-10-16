@@ -176,7 +176,11 @@ func (r *pdfRenderer) visualLead() {
 	r.pdf.Ln(3)
 	r.keyValue("Consultado", r.document.Investigation.Target)
 	r.keyValue("Tipo de busca", friendlyTargetType(string(r.document.Investigation.TargetType)))
+	r.keyValue("Modo", investigationModeLabel(r.document.Investigation.Mode))
 	r.keyValue("Concluído em", formatTime(r.document.Investigation.UpdatedAt))
+	if r.document.Guided != nil && len(r.document.Guided.AppliedFilters) > 0 {
+		r.keyValue("Filtros guiados", guidedFiltersLabel(r.document.Guided.AppliedFilters))
+	}
 }
 
 func (r *pdfRenderer) visualConclusion() {
@@ -406,6 +410,10 @@ func (r *pdfRenderer) lead() {
 	r.pdf.CellFormat(0, 7, r.t("Investigação"), "", 1, "L", false, 0, "")
 	r.keyValue("Alvo", r.document.Investigation.Target)
 	r.keyValue("Tipo", string(r.document.Investigation.TargetType))
+	r.keyValue("Modo", investigationModeLabel(r.document.Investigation.Mode))
+	if r.document.Guided != nil && len(r.document.Guided.AppliedFilters) > 0 {
+		r.keyValue("Filtros guiados", guidedFiltersLabel(r.document.Guided.AppliedFilters))
+	}
 	r.keyValue("Status", string(r.document.Investigation.Status))
 	r.keyValue("ID", r.document.Investigation.ID)
 	r.pdf.Ln(2)
@@ -753,6 +761,26 @@ func candidateAssessmentLabel(value string) string {
 	default:
 		return "indeterminado"
 	}
+}
+
+func investigationModeLabel(mode models.InvestigationMode) string {
+	if mode == models.ModeGuided {
+		return "investigação guiada"
+	}
+	return "busca direta"
+}
+
+func guidedFiltersLabel(filters map[string][]string) string {
+	keys := make([]string, 0, len(filters))
+	for key := range filters {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	parts := make([]string, 0, len(keys))
+	for _, key := range keys {
+		parts = append(parts, key+": "+strings.Join(filters[key], ", "))
+	}
+	return strings.Join(parts, " · ")
 }
 
 func (r *pdfRenderer) evidence() {

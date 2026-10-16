@@ -17,6 +17,7 @@ const personCity = document.getElementById("personCity");
 const personState = document.getElementById("personState");
 const personOrganization = document.getElementById("personOrganization");
 const personUsernames = document.getElementById("personUsernames");
+const personModeInputs = document.querySelectorAll('input[name="personMode"]');
 const cpfConsent = document.getElementById("cpfConsent");
 const cpfAuthorized = document.getElementById("cpfAuthorized");
 const cpfOfficialBtn = document.getElementById("cpfOfficialBtn");
@@ -376,6 +377,7 @@ async function startInvestigation(target, detected) {
     };
 
     if (detected.type === "name") {
+		payload.mode = selectedPersonMode();
         payload.context = {
             full_name: target,
             city: personCity.value.trim(),
@@ -406,6 +408,11 @@ async function startInvestigation(target, detected) {
 
     const body = await resp.json();
     return body.job_id;
+}
+
+function selectedPersonMode() {
+	const selected = Array.from(personModeInputs).find(function (input) { return input.checked; });
+	return selected ? selected.value : "direct";
 }
 
 
@@ -499,7 +506,15 @@ function renderResults(job) {
     }
 
     if (job.target_type === "person") {
-        renderPersonCandidates(job.candidates || [], true);
+		renderGuidedControls(job);
+		const candidateList = document.createElement("div");
+		candidateList.className = "guided-candidate-list";
+		candidateList.id = "guidedCandidateList";
+		resultsContainer.appendChild(candidateList);
+		const visibleCandidates = job.mode === "guided"
+			? filterGuidedCandidates(job.candidates || [], job.guided)
+			: (job.candidates || []);
+        renderPersonCandidates(visibleCandidates, true, candidateList);
         if (!job.candidates || job.candidates.length === 0) {
             const sources = (job.raw || []).map(function (item) { return item.source; });
             const webSearchUnavailable = !sources.includes("searxng_people");
@@ -2962,7 +2977,8 @@ function renderLiveProgress(progress, findings, candidates) {
 }
 
 
-function renderPersonCandidates(candidates, allowExpansion) {
+function renderPersonCandidates(candidates, allowExpansion, container) {
+	container = container || resultsContainer;
 
     const visibleCandidates = allowExpansion
         ? candidates.slice(0, candidateRenderLimit)
@@ -3055,7 +3071,7 @@ function renderPersonCandidates(candidates, allowExpansion) {
 			card.appendChild(details);
 		}
 
-        resultsContainer.appendChild(card);
+		container.appendChild(card);
     });
 
     if (allowExpansion) {
@@ -3065,12 +3081,131 @@ function renderPersonCandidates(candidates, allowExpansion) {
             function () {
                 candidateRenderLimit += RESULTS_BATCH_SIZE;
                 const previousScrollTop = resultsContainer.scrollTop;
-                resultsContainer.innerHTML = "";
-                renderPersonCandidates(candidates, true);
-                resultsContainer.scrollTop = previousScrollTop;
-            }
+				container.innerHTML = "";
+				renderPersonCandidates(candidates, true, container);
+				resultsContainer.scrollTop = previousScrollTop;
+			},
+			container
         );
     }
+}
+
+function renderGuidedControls(job) {
+	const candidates = job.candidates || [];
+	if (job.mode !== "guided") {
+		if (candidates.length < 2) return;
+		const prompt = document.createElement("section");
+		prompt.className = "guided-prompt";
+		const copy = document.createElement("div");
+		copy.innerHTML = "<strong>candidatos semelhantes</strong><span>refine por contexto sem iniciar outra coleta</span>";
+		const button = document.createElement("button");
+		button.type = "button";
+		button.textContent = "investigação guiada";
+		button.addEventListener("click", function () { activateGuidedMode(job, {}); });
+		prompt.appendChild(copy);
+		prompt.appendChild(button);
+		resultsContainer.appendChild(prompt);
+		return;
+	}
+
+	const guided = job.guided || { facets: [], applied_filters: {} };
+	const panel = document.createElement("section");
+	panel.className = "guided-panel";
+	const heading = document.createElement("header");
+	heading.innerHTML = "<div><strong>investigação guiada</strong><span>selecione o contexto que você reconhece</span></div>";
+	const direct = document.createElement("button");
+	direct.type = "button";
+	direct.textContent = "ver todos";
+	direct.addEventListener("click", function () {
+		updateGuidedMode(job, "direct", {});
+	});
+	heading.appendChild(direct);
+	panel.appendChild(heading);
+	if (guided.suggested_question) {
+		const question = document.createElement("p");
+		question.className = "guided-question";
+		question.textContent = guided.suggested_question;
+		panel.appendChild(question);
+	}
+	(guided.facets || []).forEach(function (facet) {
+		const group = document.createElement("div");
+		group.className = "guided-facet";
+		const label = document.createElement("span");
+		label.textContent = facet.label || facet.key;
+		group.appendChild(label);
+		(facet.values || []).forEach(function (value) {
+			const chip = document.createElement("button");
+			chip.type = "button";
+			const selected = ((guided.applied_filters || {})[facet.key] || []).includes(value.value);
+			chip.className = selected ? "is-active" : "";
+			chip.textContent = value.value + " (" + value.count + ")";
+			chip.addEventListener("click", function () {
+				const filters = cloneGuidedFilters(guided.applied_filters || {});
+				const values = new Set(filters[facet.key] || []);
+				if (values.has(value.value)) values.delete(value.value); else values.add(value.value);
+				if (values.size) filters[facet.key] = Array.from(values); else delete filters[facet.key];
+				activateGuidedMode(job, filters);
+			});
+			group.appendChild(chip);
+		});
+		panel.appendChild(group);
+	});
+	const count = document.createElement("div");
+	count.className = "guided-count";
+	count.textContent = filterGuidedCandidates(candidates, guided).length + " de " + candidates.length + " candidatos visíveis";
+	panel.appendChild(count);
+	resultsContainer.appendChild(panel);
+}
+
+async function activateGuidedMode(job, filters) {
+	return updateGuidedMode(job, "guided", filters);
+}
+
+async function updateGuidedMode(job, mode, filters) {
+	try {
+		const response = await apiFetch(API_BASE + "/investigate/" + encodeURIComponent(job.id) + "/guided", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ mode: mode, filters: filters })
+		});
+		if (!response.ok) {
+			const body = await safeJson(response);
+			throw new Error(body.error || "não foi possível aplicar o refinamento");
+		}
+		const updated = await response.json();
+		job.mode = updated.mode;
+		job.guided = updated.guided;
+		lastCompletedJob = job;
+		renderResults(job);
+	} catch (error) {
+		setStatus("Erro ao refinar: " + error.message, true);
+	}
+}
+
+function cloneGuidedFilters(filters) {
+	const output = {};
+	Object.keys(filters || {}).forEach(function (key) { output[key] = (filters[key] || []).slice(); });
+	return output;
+}
+
+function filterGuidedCandidates(candidates, guided) {
+	const filters = (guided && guided.applied_filters) || {};
+	const keys = Object.keys(filters);
+	if (keys.length === 0) return candidates;
+	const facets = new Map(((guided && guided.facets) || []).map(function (facet) { return [facet.key, facet]; }));
+	return candidates.filter(function (candidate) {
+		return keys.every(function (key) {
+			const facet = facets.get(key);
+			if (!facet) return false;
+			const allowed = new Set();
+			(facet.values || []).forEach(function (value) {
+				if ((filters[key] || []).includes(value.value)) {
+					(value.candidate_ids || []).forEach(function (id) { allowed.add(id); });
+				}
+			});
+			return allowed.has(candidate.id);
+		});
+	});
 }
 
 function candidateAssessmentLabel(value) {
@@ -3082,7 +3217,7 @@ function candidateAssessmentLabel(value) {
 }
 
 
-function appendLoadMore(total, visible, onClick) {
+function appendLoadMore(total, visible, onClick, container) {
 
     if (visible >= total) {
         return;
@@ -3095,7 +3230,7 @@ function appendLoadMore(total, visible, onClick) {
     button.textContent = "Mostrar mais " + Math.min(RESULTS_BATCH_SIZE, remaining) +
         " · " + remaining + " restante(s)";
     button.addEventListener("click", onClick);
-    resultsContainer.appendChild(button);
+	(container || resultsContainer).appendChild(button);
 }
 
 

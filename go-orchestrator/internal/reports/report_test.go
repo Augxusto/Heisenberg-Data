@@ -58,6 +58,18 @@ func TestBuildTechnicalReportIncludesProvenanceWithoutRawPayloads(t *testing.T) 
 	}
 }
 
+func TestBuildReportKeepsGuidedModeAndAppliedFilters(t *testing.T) {
+	job := &models.Job{
+		ID: "guided-1", Target: "Pessoa Exemplo", TargetType: models.TargetPerson,
+		Mode: models.ModeGuided, Status: models.StatusDone,
+		Guided: &models.GuidedInvestigation{AppliedFilters: map[string][]string{"city": {"Maringá"}}},
+	}
+	document := Build(job, ViewTechnical, time.Now())
+	if document.Investigation.Mode != models.ModeGuided || document.Guided.AppliedFilters["city"][0] != "Maringá" {
+		t.Fatalf("guided context was lost: %+v", document)
+	}
+}
+
 func TestBuildSummaryLimitsFindingsAndOmitsTechnicalDetails(t *testing.T) {
 	job := &models.Job{ID: "job-1", Status: models.StatusDone}
 	for index := range 15 {

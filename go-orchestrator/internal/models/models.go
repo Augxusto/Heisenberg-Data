@@ -14,6 +14,13 @@ const (
 
 type TargetType string
 
+type InvestigationMode string
+
+const (
+	ModeDirect InvestigationMode = "direct"
+	ModeGuided InvestigationMode = "guided"
+)
+
 const (
 	TargetUnknown    TargetType = "unknown"
 	TargetUsername   TargetType = "username"
@@ -39,10 +46,11 @@ type PersonTarget struct {
 }
 
 type Target struct {
-	Type           TargetType    `json:"type"`
-	Value          string        `json:"value"`
-	SensitiveValue string        `json:"-"`
-	Person         *PersonTarget `json:"person,omitempty"`
+	Type           TargetType        `json:"type"`
+	Value          string            `json:"value"`
+	SensitiveValue string            `json:"-"`
+	Person         *PersonTarget     `json:"person,omitempty"`
+	Mode           InvestigationMode `json:"mode,omitempty"`
 }
 
 // JobStatus representa o estado de uma investigação em andamento.
@@ -57,10 +65,30 @@ const (
 
 // InvestigateRequest é o payload de entrada: o que o usuário quer investigar.
 type InvestigateRequest struct {
-	Target        string        `json:"target"`
-	TargetType    TargetType    `json:"target_type,omitempty"`
-	Context       *PersonTarget `json:"context,omitempty"`
-	CPFAuthorized bool          `json:"cpf_authorized,omitempty"`
+	Target        string            `json:"target"`
+	TargetType    TargetType        `json:"target_type,omitempty"`
+	Context       *PersonTarget     `json:"context,omitempty"`
+	CPFAuthorized bool              `json:"cpf_authorized,omitempty"`
+	Mode          InvestigationMode `json:"mode,omitempty"`
+}
+
+type GuidedFacetValue struct {
+	Value        string   `json:"value"`
+	Count        int      `json:"count"`
+	CandidateIDs []string `json:"candidate_ids"`
+}
+
+type GuidedFacet struct {
+	Key    string             `json:"key"`
+	Label  string             `json:"label"`
+	Values []GuidedFacetValue `json:"values"`
+}
+
+type GuidedInvestigation struct {
+	Facets            []GuidedFacet       `json:"facets,omitempty"`
+	AppliedFilters    map[string][]string `json:"applied_filters,omitempty"`
+	SuggestedFacet    string              `json:"suggested_facet,omitempty"`
+	SuggestedQuestion string              `json:"suggested_question,omitempty"`
 }
 
 // ModuleResult é o resultado bruto de um único coletor (web search, scraper, API).
@@ -667,6 +695,8 @@ type Job struct {
 	Target        string                      `json:"target"`
 	TargetType    TargetType                  `json:"target_type"`
 	Person        *PersonTarget               `json:"person,omitempty"`
+	Mode          InvestigationMode           `json:"mode"`
+	Guided        *GuidedInvestigation        `json:"guided,omitempty"`
 	Status        JobStatus                   `json:"status"`
 	CreatedAt     time.Time                   `json:"created_at"`
 	UpdatedAt     time.Time                   `json:"updated_at"`

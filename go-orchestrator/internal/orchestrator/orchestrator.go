@@ -105,11 +105,15 @@ func NewWithConfig(config Config, collectors ...Collector) *Orchestrator {
 // StartJob cria o job, devolve o ID na hora, e roda os coletores em
 // background -- o front consulta o progresso via GetJob.
 func (o *Orchestrator) StartJob(target models.Target) *models.Job {
+	if target.Mode == "" {
+		target.Mode = models.ModeDirect
+	}
 	job := &models.Job{
 		ID:         uuid.NewString(),
 		Target:     target.Value,
 		TargetType: target.Type,
 		Person:     target.Person,
+		Mode:       target.Mode,
 		Status:     models.StatusPending,
 		CreatedAt:  time.Now(),
 		UpdatedAt:  time.Now(),
@@ -146,6 +150,7 @@ func (o *Orchestrator) GetJob(id string) (*models.Job, bool) {
 	snapshot.Candidates = append([]models.PersonCandidate(nil), job.Candidates...)
 	snapshot.Timeline = append([]models.TimelineEvent(nil), job.Timeline...)
 	snapshot.Coverage = append([]models.SourceCoverage(nil), job.Coverage...)
+	snapshot.Guided = cloneGuidedInvestigation(job.Guided)
 	if job.BreachReport != nil {
 		reportCopy := *job.BreachReport
 		reportCopy.Breaches = append([]models.EmailBreach(nil), job.BreachReport.Breaches...)
@@ -304,6 +309,9 @@ func (o *Orchestrator) runJob(jobID string) {
 		storedJob.Timeline = buildTimeline(storedJob)
 		if target.Type == models.TargetPerson && target.Person != nil {
 			storedJob.Candidates = ResolvePeople(*target.Person, storedJob.Evidence)
+			if storedJob.Mode == models.ModeGuided {
+				storedJob.Guided = buildGuidedInvestigation(storedJob.Candidates, nil)
+			}
 		}
 		storedJob.Status = models.StatusDone
 		if ctx.Err() != nil {
@@ -535,6 +543,9 @@ func (o *Orchestrator) recordPersonResult(jobID string, result models.ModuleResu
 		job.Progress.Found = len(job.Evidence)
 		if job.Person != nil {
 			job.Candidates = ResolvePeople(*job.Person, job.Evidence)
+			if job.Mode == models.ModeGuided {
+				job.Guided = buildGuidedInvestigation(job.Candidates, nil)
+			}
 		}
 		if len(evidence) == 0 {
 			job.Progress.NotFound++

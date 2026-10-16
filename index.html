@@ -18,7 +18,7 @@
     rel="stylesheet"
 >
 
-    <link rel="stylesheet" href="style.css?v=11">
+    <link rel="stylesheet" href="style.css?v=12">
 </head>
 
 <body>
@@ -120,6 +120,10 @@
 
         <div class="person-context" id="personContext" hidden>
             <div class="context-heading">Contexto opcional para diferenciar homônimos</div>
+            <fieldset class="investigation-mode" aria-label="Modo da busca por pessoa">
+                <label><input type="radio" name="personMode" value="direct" checked><span>busca direta</span></label>
+                <label><input type="radio" name="personMode" value="guided"><span>investigação guiada</span></label>
+            </fieldset>
             <div class="context-note">Busca gratuita em GitHub, Wikidata e na web via SearXNG. As dicas ajudam a separar homônimos.</div>
             <div class="context-grid">
                 <input class="context-input" id="personCity" maxlength="100" placeholder="Cidade">
@@ -195,7 +199,7 @@
 
 <script src="case-graph.js?v=10"></script>
 <script src="case-graph-view.js?v=6"></script>
-    <script src="script.js?v=14"></script>
+    <script src="script.js?v=15"></script>
 
 </body>
 

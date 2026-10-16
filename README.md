@@ -81,6 +81,10 @@ Plataformas consultadas:
 - Mantém um dataset sintético em `internal/orchestrator/testdata/scoring_reference.json` para detectar regressões; alvos reais só devem ser adicionados quando próprios ou consentidos.
 - Registra contradições explícitas, como localização incompatível.
 - Mantém cache em memória por 20 minutos e aplica espaçamento entre chamadas externas.
+- Oferece `busca direta` como padrão e `investigação guiada` como escolha explícita para nomes com pouco contexto.
+- No modo guiado, organiza cidade, organização, username e domínio em facetas clicáveis, informa quantos candidatos cada valor separa e sugere a pergunta com maior poder de distinção.
+- Permite entrar no modo guiado depois da busca, combinar filtros sem repetir a coleta e voltar à visualização completa.
+- Registra o modo e os filtros aplicados no JSON e nos PDFs para manter a rastreabilidade da análise.
 
 O score é heurístico e serve para ordenar candidatos. As avaliações `indeterminado`, `correspondência possível` e `correspondência sustentada` continuam exigindo revisão humana e não confirmam identidade civil.
 

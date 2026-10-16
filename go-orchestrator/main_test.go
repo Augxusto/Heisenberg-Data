@@ -73,12 +73,20 @@ func TestBuildTargetCreatesPersonWithContext(t *testing.T) {
 	target, err := buildTarget(models.InvestigateRequest{
 		Target: "João Augusto da Silva", TargetType: "name",
 		Context: &models.PersonTarget{City: "São Paulo", Organization: "Acme"},
+		Mode:    models.ModeGuided,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if target.Type != models.TargetPerson || target.Person == nil || target.Person.FullName != "João Augusto da Silva" {
+	if target.Type != models.TargetPerson || target.Person == nil || target.Person.FullName != "João Augusto da Silva" || target.Mode != models.ModeGuided {
 		t.Fatalf("alvo de pessoa inválido: %#v", target)
+	}
+}
+
+func TestBuildTargetRejectsGuidedModeForNonPerson(t *testing.T) {
+	_, err := buildTarget(models.InvestigateRequest{Target: "example.com", TargetType: "domain", Mode: models.ModeGuided})
+	if err == nil {
+		t.Fatal("guided mode should be limited to person searches")
 	}
 }
 
