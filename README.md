@@ -74,11 +74,15 @@ Plataformas consultadas:
 - Executa até duas consultas por pessoa na instância própria do SearXNG, com busca segura ativada.
 - Canonicaliza URLs e elimina evidências duplicadas.
 - Agrupa evidências por URL, username ou combinação forte de nome com cidade/organização.
-- Calcula score explicável usando similaridade do nome, confiabilidade da fonte, cidade, organização, username, domínio, URL conhecida e corroboração entre fontes.
+- Calcula compatibilidade com a regra versionada `person-score-1.0`, usando similaridade do nome, confiabilidade da fonte, cidade, organização, username, domínio, URL conhecida e corroboração entre fontes.
+- Exibe cada contribuição positiva ou negativa em “por que esta pontuação?”, incluindo a versão da regra e o motivo da avaliação final.
+- Estima a raridade do username por entropia, comprimento, estrutura e quantidade de fontes observadas; o valor é apenas um prior, nunca prova de identidade.
+- Aplica penalidade a nomes comuns, teto de 69% quando há uma única fonte e marca resultados próximos ou sem contexto como `indeterminado`.
+- Mantém um dataset sintético em `internal/orchestrator/testdata/scoring_reference.json` para detectar regressões; alvos reais só devem ser adicionados quando próprios ou consentidos.
 - Registra contradições explícitas, como localização incompatível.
 - Mantém cache em memória por 20 minutos e aplica espaçamento entre chamadas externas.
 
-O score é heurístico e serve para ordenar candidatos. Não é uma confirmação automática de identidade.
+O score é heurístico e serve para ordenar candidatos. As avaliações `indeterminado`, `correspondência possível` e `correspondência sustentada` continuam exigindo revisão humana e não confirmam identidade civil.
 
 Achados de perfil também registram correlações exatas de username entre plataformas. A relação informa as fontes independentes e o ajuste aplicado ao score, mas reutilização de username não é tratada como confirmação de identidade civil.
 
@@ -486,7 +490,7 @@ Os testes cobrem rate limiting, CORS, validação de contexto, geração de vari
 - O rate limit local usa janela fixa por IP e não é compartilhado entre múltiplas instâncias.
 - A classificação de perfis depende do HTML público e pode ficar desatualizada quando uma plataforma muda.
 - Os modos avançados do scraper ainda não executam JavaScript nem resolvem desafios anti-bot.
-- O score de identidade ainda precisa ser calibrado com um conjunto de referência e métricas de falsos positivos.
+- O score possui dataset sintético de regressão, mas ainda precisa ser calibrado com alvos próprios ou consentidos e métricas reais de falsos positivos.
 - XposedOrNot envia o email completo e possui cotas gratuitas por IP.
 
 ## Roadmap

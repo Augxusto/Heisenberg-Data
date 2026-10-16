@@ -1,0 +1,66 @@
+[
+  {
+    "name": "contexto forte em fontes independentes",
+    "target": {
+      "full_name": "Helena Koval",
+      "city": "Curitiba",
+      "organization": "Projeto Aurora",
+      "usernames": ["helena-koval_27"]
+    },
+    "evidence": [
+      {
+        "source": "github_people",
+        "url": "https://example.com/profile/helena-koval",
+        "matched_name": "Helena Koval",
+        "signals": {"city": "Curitiba", "organization": "Projeto Aurora", "username": "helena-koval_27"},
+        "reliability": 0.9
+      },
+      {
+        "source": "wikidata_people",
+        "url": "https://example.com/profile/helena-koval",
+        "matched_name": "Helena Koval",
+        "signals": {"city": "Curitiba", "organization": "Projeto Aurora"},
+        "reliability": 0.85
+      }
+    ],
+    "minimum_score": 0.75,
+    "maximum_score": 1.0,
+    "assessment": "supported_match"
+  },
+  {
+    "name": "nome comum sem contexto",
+    "target": {"full_name": "Maria Silva"},
+    "evidence": [
+      {
+        "source": "searxng_people",
+        "url": "https://example.com/profile/maria-silva",
+        "matched_name": "Maria Silva",
+        "reliability": 0.7
+      }
+    ],
+    "minimum_score": 0.0,
+    "maximum_score": 0.35,
+    "assessment": "indeterminate"
+  },
+  {
+    "name": "fonte única recebe teto",
+    "target": {
+      "full_name": "Nilo Verdan",
+      "city": "Maringá",
+      "organization": "Laboratório Norte",
+      "usernames": ["nilo.verdan_82"]
+    },
+    "evidence": [
+      {
+        "source": "github_people",
+        "url": "https://example.com/profile/nilo-verdan",
+        "matched_name": "Nilo Verdan",
+        "signals": {"city": "Maringá", "organization": "Laboratório Norte", "username": "nilo.verdan_82"},
+        "reliability": 1.0
+      }
+    ],
+    "minimum_score": 0.5,
+    "maximum_score": 0.69,
+    "assessment": "possible_match"
+  }
+]

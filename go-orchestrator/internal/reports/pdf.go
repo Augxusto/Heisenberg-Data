@@ -320,7 +320,12 @@ func (r *pdfRenderer) visualCandidates() {
 	}
 	r.section("Possíveis correspondências")
 	for _, candidate := range r.document.Candidates {
-		r.keyValue(candidate.DisplayName, fmt.Sprintf("%.0f%% de confiança", candidate.Score*100))
+		r.keyValue(candidate.DisplayName, fmt.Sprintf("%.0f%% compatível · %s", candidate.Score*100, candidateAssessmentLabel(candidate.Assessment)))
+		if candidate.AssessmentReason != "" {
+			r.pdf.SetTextColor(72, 88, 103)
+			r.pdf.SetFont("Helvetica", "", 8)
+			r.pdf.MultiCell(0, 4, r.t(candidate.AssessmentReason), "", "L", false)
+		}
 		if len(candidate.Contradictions) > 0 {
 			r.inlineWarning("Há informações contraditórias; revise antes de concluir.")
 		}
@@ -724,13 +729,29 @@ func (r *pdfRenderer) candidates() {
 		return
 	}
 	for _, candidate := range r.document.Candidates {
-		r.keep(14)
+		r.keep(24)
 		r.pdf.SetTextColor(24, 39, 56)
 		r.pdf.SetFont("Helvetica", "B", 9)
-		r.pdf.CellFormat(0, 5, r.t(fmt.Sprintf("%s - score %.0f%%", candidate.DisplayName, candidate.Score*100)), "", 1, "L", false, 0, "")
+		r.pdf.CellFormat(0, 5, r.t(fmt.Sprintf("%s - compatibilidade %.0f%%", candidate.DisplayName, candidate.Score*100)), "", 1, "L", false, 0, "")
+		r.keyValue("Avaliação", candidateAssessmentLabel(candidate.Assessment)+" · "+candidate.AssessmentReason)
+		r.keyValue("Regra de score", candidate.ScoreVersion)
+		for _, reason := range candidate.ScoreReasons {
+			r.keyValue(reason.Label, fmt.Sprintf("%+.0f · %s", reason.Points, reason.Detail))
+		}
 		if len(candidate.Contradictions) > 0 {
 			r.inlineWarning("Contradições: " + strings.Join(candidate.Contradictions, "; "))
 		}
+	}
+}
+
+func candidateAssessmentLabel(value string) string {
+	switch value {
+	case "supported_match":
+		return "correspondência sustentada"
+	case "possible_match":
+		return "correspondência possível"
+	default:
+		return "indeterminado"
 	}
 }
 

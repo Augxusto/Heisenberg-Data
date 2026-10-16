@@ -2978,9 +2978,20 @@ function renderPersonCandidates(candidates, allowExpansion) {
 
         const score = document.createElement("span");
         score.className = "candidate-score";
-        score.textContent = Math.round((candidate.score || 0) * 100) + "% de confiança";
+        score.textContent = Math.round((candidate.score || 0) * 100) + "% compatível";
         heading.appendChild(score);
         card.appendChild(heading);
+
+		const assessment = document.createElement("div");
+		assessment.className = "candidate-assessment candidate-assessment-" + (candidate.assessment || "indeterminate");
+		assessment.textContent = candidateAssessmentLabel(candidate.assessment);
+		card.appendChild(assessment);
+		if (candidate.assessment_reason) {
+			const reason = document.createElement("p");
+			reason.className = "candidate-assessment-reason";
+			reason.textContent = candidate.assessment_reason;
+			card.appendChild(reason);
+		}
 
         (candidate.evidence || []).forEach(function (evidence) {
             const item = document.createElement("div");
@@ -3013,15 +3024,36 @@ function renderPersonCandidates(candidates, allowExpansion) {
             card.appendChild(warning);
         }
 
-        const explanation = Object.entries(candidate.score_breakdown || {})
-            .filter(function (entry) { return entry[1] !== 0; })
-            .map(function (entry) { return entry[0].replaceAll("_", " ") + ": " + Math.round(entry[1]); });
-        if (explanation.length > 0) {
-            const meta = document.createElement("div");
-            meta.className = "result-meta";
-            meta.textContent = explanation.join(" · ");
-            card.appendChild(meta);
-        }
+        const scoreReasons = Array.isArray(candidate.score_reasons) ? candidate.score_reasons : [];
+		if (scoreReasons.length > 0) {
+			const details = document.createElement("details");
+			details.className = "candidate-score-details";
+			const summary = document.createElement("summary");
+			summary.textContent = "por que esta pontuação?";
+			details.appendChild(summary);
+			const version = document.createElement("div");
+			version.className = "candidate-score-version";
+			version.textContent = "regra " + (candidate.score_version || "não informada");
+			details.appendChild(version);
+			scoreReasons.forEach(function (item) {
+				const row = document.createElement("div");
+				row.className = "candidate-score-reason";
+				const label = document.createElement("span");
+				label.textContent = item.label || String(item.rule || "sinal").replaceAll("_", " ");
+				const points = document.createElement("strong");
+				const value = Math.round(Number(item.points) || 0);
+				points.textContent = (value > 0 ? "+" : "") + value;
+				row.appendChild(label);
+				row.appendChild(points);
+				if (item.detail) {
+					const detail = document.createElement("small");
+					detail.textContent = item.detail;
+					row.appendChild(detail);
+				}
+				details.appendChild(row);
+			});
+			card.appendChild(details);
+		}
 
         resultsContainer.appendChild(card);
     });
@@ -3039,6 +3071,14 @@ function renderPersonCandidates(candidates, allowExpansion) {
             }
         );
     }
+}
+
+function candidateAssessmentLabel(value) {
+	switch (value) {
+	case "supported_match": return "correspondência sustentada";
+	case "possible_match": return "correspondência possível";
+	default: return "indeterminado";
+	}
 }
 
 

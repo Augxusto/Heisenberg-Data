@@ -333,12 +333,25 @@ type Evidence struct {
 }
 
 type PersonCandidate struct {
-	ID             string             `json:"id"`
-	DisplayName    string             `json:"display_name"`
-	Evidence       []Evidence         `json:"evidence"`
-	Score          float64            `json:"score"`
-	ScoreBreakdown map[string]float64 `json:"score_breakdown"`
-	Contradictions []string           `json:"contradictions,omitempty"`
+	ID               string              `json:"id"`
+	DisplayName      string              `json:"display_name"`
+	Evidence         []Evidence          `json:"evidence"`
+	Score            float64             `json:"score"`
+	ScoreVersion     string              `json:"score_version"`
+	ScoreBreakdown   map[string]float64  `json:"score_breakdown"`
+	ScoreReasons     []ScoreContribution `json:"score_reasons,omitempty"`
+	Assessment       string              `json:"assessment"`
+	AssessmentReason string              `json:"assessment_reason"`
+	Contradictions   []string            `json:"contradictions,omitempty"`
+}
+
+// ScoreContribution torna cada parcela da pontuação auditável. Points pode ser
+// negativo quando uma regra reduz a compatibilidade do candidato.
+type ScoreContribution struct {
+	Rule   string  `json:"rule"`
+	Label  string  `json:"label"`
+	Points float64 `json:"points"`
+	Detail string  `json:"detail,omitempty"`
 }
 
 // BreachLookupStatus descreve somente o estado da consulta de exposição. Um

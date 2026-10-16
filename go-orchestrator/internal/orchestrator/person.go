@@ -388,6 +388,7 @@ func ResolvePeople(target models.PersonTarget, evidence []models.Evidence) []mod
 		scoreCandidate(target, &candidates[i])
 	}
 	sort.SliceStable(candidates, func(i, j int) bool { return candidates[i].Score > candidates[j].Score })
+	assessCandidateSet(candidates)
 	return candidates
 }
 
@@ -405,71 +406,7 @@ func shouldMergeEvidence(a, b models.Evidence) bool {
 }
 
 func scoreCandidate(target models.PersonTarget, candidate *models.PersonCandidate) {
-	breakdown := map[string]float64{}
-	contradictions := make([]string, 0)
-	bestName := 0.0
-	sources := make(map[string]bool)
-	for index := range candidate.Evidence {
-		item := &candidate.Evidence[index]
-		sources[item.Source] = true
-		if item.State == "" {
-			item.State = models.EvidenceObserved
-		}
-		if similarity := nameSimilarity(target.FullName, item.MatchedName); similarity > bestName {
-			bestName = similarity
-		}
-		breakdown["confiabilidade_fontes"] += 10 * item.Reliability
-		if signalContains(target.City, item.Signals["city"]) {
-			breakdown["cidade"] = 20
-		}
-		if signalContains(target.Organization, item.Signals["organization"]) {
-			breakdown["organizacao"] = 25
-		}
-		for _, username := range target.Usernames {
-			if signalMatches(username, item.Signals["username"]) {
-				breakdown["username"] = 30
-				item.State = models.EvidenceVerified
-			}
-		}
-		for _, domain := range target.Domains {
-			if signalContains(domain, item.Signals["domain"]) {
-				breakdown["dominio"] = 25
-			}
-		}
-		for _, knownURL := range target.KnownURLs {
-			if canonicalEvidenceURL(knownURL) == canonicalEvidenceURL(item.URL) {
-				breakdown["url_conhecida"] = 30
-				item.State = models.EvidenceVerified
-			}
-		}
-		if target.City != "" && item.Signals["city"] != "" && !signalContains(target.City, item.Signals["city"]) {
-			breakdown["contradicoes"] -= 30
-			contradictions = append(contradictions, "cidade divergente: "+item.Signals["city"])
-			item.State = models.EvidenceContradicted
-		}
-	}
-	breakdown["similaridade_nome"] = 30 * bestName
-	if len(sources) > 1 {
-		breakdown["corroboracao"] = minFloat(20, float64(len(sources)-1)*10)
-		for index := range candidate.Evidence {
-			if candidate.Evidence[index].State != models.EvidenceContradicted {
-				candidate.Evidence[index].State = models.EvidenceCorroborated
-			}
-		}
-	}
-	total := 0.0
-	for _, value := range breakdown {
-		total += value
-	}
-	if total < 0 {
-		total = 0
-	}
-	if total > 100 {
-		total = 100
-	}
-	candidate.Score = float64(int(total+0.5)) / 100
-	candidate.ScoreBreakdown = breakdown
-	candidate.Contradictions = uniqueStrings(contradictions)
+	scorePersonCandidate(target, candidate)
 }
 
 func nameSimilarity(a, b string) float64 {
